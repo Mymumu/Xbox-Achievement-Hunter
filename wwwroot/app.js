@@ -33,7 +33,7 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.9.0',
+    appVersion: '1.9.1',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -50,6 +50,10 @@
     theme: localStorage.getItem('xah_theme') === 'light' ? 'light' : 'dark',
     activeTab: 'tracker', // tracker | local | stats
     returnTab: 'tracker',
+    lastViewedTitleId: '',
+    lastViewedLocalId: '',
+    lastOpenedFromRecent: false,
+    savedScrollY: { tracker: 0, local: 0, stats: 0 },
 
     // Library UI filters & progressive chunk rendering
     libraryFilter: 'all', // all | incomplete | completed | newdlc | almost | watchlist | installed | ignored
@@ -689,6 +693,15 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '返回记忆滚动位置 · 上次查看高亮聚焦 · 游戏名一键复制',
+          items: [
+            '从游戏成就详情返回游戏库（点击返回或按 Esc）时，自动记住并恢复之前的滚动位置，千款大库再也不用重新往下翻。',
+            '返回游戏库或本地游戏库后，刚刚查看过的游戏卡片自动带绿色高亮聚焦框与「👁️ 上次查看」标识，一眼定位上次浏览位置。',
+            '游戏明细页游戏名称右侧新增「📋 复制」按钮（副标题也可点击复制），查攻略一秒复制游戏名。'
+          ]
+        },
+        {
+          ver: 'v1.9.0',
           title: '设置中心升级 · 使用帮助与版本更新日志',
           items: [
             '设置弹窗升级为「常规设置 / 使用帮助 / 关于与更新日志」三标签页结构，查找更清爽。',
@@ -778,6 +791,15 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Scroll Position Memory · Last Viewed Focus Highlight · Copy Game Title',
+          items: [
+            'Returning from a game detail page (Back button or Esc) now preserves your exact scroll position and pre-renders chunks up to that game.',
+            'Highlights the last viewed game card with a distinct focus glow and "Last Viewed" badge in both the main library and local library.',
+            'Added a one-click Copy button right next to the game title in the detail header for fast guide lookups.'
+          ]
+        },
+        {
+          ver: 'v1.9.0',
           title: 'Settings Upgrade · Help Guide & Version Changelog',
           items: [
             'Redesigned Settings into 3 clean tabs: General, Help Guide, and About & Changelog.',
@@ -987,11 +1009,11 @@
   }
 
   // --- Library Rendering ---
-  function renderLibraryAll() {
+  function renderLibraryAll(opts = {}) {
     renderLostCompletionBanner();
     renderRecentSpotlight();
     updateFilterCounts();
-    renderLibraryList();
+    renderLibraryList(opts);
   }
 
   function renderLostCompletionBanner() {
@@ -1024,7 +1046,11 @@
     recentGrid.innerHTML = recentGames.map((g) => {
       const st = getGameStatusInfo(g);
       const pct = Math.min(100, Math.round(g.progressPercentage || 0));
-      const cardCls = g.lostCompletionAlert ? 'is-alert' : (g.isCompleted100 ? 'is-complete' : '');
+      const isLastViewedRecent = state.lastOpenedFromRecent && !!state.lastViewedTitleId && g.titleId === state.lastViewedTitleId;
+      const cardCls = [
+        g.lostCompletionAlert ? 'is-alert' : (g.isCompleted100 ? 'is-complete' : ''),
+        isLastViewedRecent ? 'is-last-viewed' : ''
+      ].filter(Boolean).join(' ');
       const achText = g.totalAchievements > 0
         ? `${g.currentAchievements}/${g.totalAchievements}`
         : `${g.currentGamerscore}/${g.totalGamerscore}G`;
@@ -1197,10 +1223,15 @@
     const st = getGameStatusInfo(g);
     const pct = Math.min(100, Math.round(g.progressPercentage || 0));
     const subTitle = getSecondaryGameTitle(g);
+    const isLastViewed = !!state.lastViewedTitleId && g.titleId === state.lastViewedTitleId;
     const cardCls = [
       g.lostCompletionAlert ? 'is-alert' : (g.isCompleted100 ? 'is-complete' : ''),
-      g.isIgnored ? 'is-ignored' : ''
+      g.isIgnored ? 'is-ignored' : '',
+      isLastViewed ? 'is-last-viewed' : ''
     ].filter(Boolean).join(' ');
+    const lastViewedBadgeHtml = isLastViewed
+      ? `<span class="last-viewed-tag">${esc(t('badge.lastViewed'))}</span>`
+      : '';
     const achStr = g.totalAchievements > 0
       ? `${g.currentAchievements} / ${g.totalAchievements}`
       : `${g.currentAchievements}`;
@@ -1240,6 +1271,7 @@
               </div>
               <div class="game-card-badges">
                 <span class="status-badge ${st.cls}">${esc(st.text)}</span>
+                ${lastViewedBadgeHtml}
                 ${g.isIgnored ? `<span class="status-badge badge-incomplete">${esc(t('badge.ignored'))}</span>` : ''}
                 ${localMatch ? `<span class="status-badge badge-installed">${esc(t('badge.installed'))}</span>` : ''}
                 ${ownerTagsHtml}
@@ -1268,7 +1300,7 @@
       <article class="game-row ${cardCls}" data-open-game="${esc(g.titleId)}" data-ctx-game="${esc(g.titleId)}">
         <img class="game-row-cover" src="${esc(g.displayImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
         <div class="game-row-title">
-          <strong>${esc(getPrimaryGameTitle(g))}</strong>
+          <strong>${esc(getPrimaryGameTitle(g))} ${lastViewedBadgeHtml}</strong>
           <span>${esc(subTitle || formatPlatforms(g.devices).join(' / '))}</span>
         </div>
         <div><span class="status-badge ${st.cls}">${esc(st.text)}</span></div>
@@ -1283,7 +1315,7 @@
     `;
   }
 
-  function renderLibraryList() {
+  function renderLibraryList(opts = {}) {
     const games = getFilteredGames();
     const container = $('gamesContainer');
     const empty = $('gamesEmptyState');
@@ -1303,18 +1335,30 @@
 
     empty.classList.add('hidden');
     container.className = state.viewMode === 'grid' ? 'games-grid' : 'games-list';
-    appendNextLibraryChunk();
+
+    let initialCount = LIBRARY_CHUNK_SIZE;
+    if (opts.ensureTitleId) {
+      const idx = games.findIndex((g) => g.titleId === opts.ensureTitleId);
+      if (idx >= 0) {
+        initialCount = Math.max(
+          LIBRARY_CHUNK_SIZE,
+          Math.ceil((idx + 18) / LIBRARY_CHUNK_SIZE) * LIBRARY_CHUNK_SIZE
+        );
+      }
+    }
+
+    appendNextLibraryChunk(initialCount);
     ensureLibraryObserver();
   }
 
-  function appendNextLibraryChunk() {
+  function appendNextLibraryChunk(chunkSize = LIBRARY_CHUNK_SIZE) {
     const total = state.renderedGamesList.length;
     if (state.renderedGamesCount >= total) {
       $('libraryScrollSentinel').classList.add('hidden');
       return;
     }
 
-    const nextEnd = Math.min(total, state.renderedGamesCount + LIBRARY_CHUNK_SIZE);
+    const nextEnd = Math.min(total, state.renderedGamesCount + chunkSize);
     const slice = state.renderedGamesList.slice(state.renderedGamesCount, nextEnd);
     const html = slice.map(renderGameCardHtml).join('');
     $('gamesContainer').insertAdjacentHTML('beforeend', html);
@@ -1326,6 +1370,58 @@
       sentinel.classList.remove('hidden');
     } else {
       sentinel.classList.add('hidden');
+    }
+  }
+
+  function highlightAndRestoreCard(containerEl, attrName, targetVal, savedScroll) {
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: savedScroll || 0, behavior: 'instant' });
+      if (!containerEl || !targetVal) return;
+
+      let targetEl = null;
+      for (const el of containerEl.querySelectorAll(`[${attrName}]`)) {
+        if (el.getAttribute(attrName) === targetVal) {
+          targetEl = el;
+          break;
+        }
+      }
+      if (!targetEl) return;
+
+      const rect = targetEl.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      if (rect.bottom < 80 || rect.top > vh - 40) {
+        targetEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }
+      targetEl.classList.remove('focus-arrive');
+      void targetEl.offsetWidth;
+      targetEl.classList.add('focus-arrive');
+    });
+  }
+
+  function returnFromDetailView() {
+    if (state.returnTab === 'local') {
+      showLocalGamesView();
+      highlightAndRestoreCard(
+        $('localGamesGrid'),
+        'data-ctx-local',
+        state.lastViewedLocalId,
+        state.savedScrollY.local
+      );
+    } else if (state.returnTab === 'stats') {
+      showStatsView().then(() => {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: state.savedScrollY.stats || 0, behavior: 'instant' });
+        });
+      });
+    } else {
+      showLibraryView();
+      renderLibraryAll({ ensureTitleId: state.lastOpenedFromRecent ? '' : state.lastViewedTitleId });
+      highlightAndRestoreCard(
+        state.lastOpenedFromRecent ? $('recentGrid') : $('gamesContainer'),
+        'data-open-game',
+        state.lastViewedTitleId,
+        state.savedScrollY.tracker
+      );
     }
   }
 
@@ -1444,7 +1540,12 @@
       const titlePrimary = xbox ? getPrimaryGameTitle(xbox) : loc.displayName;
       const titleSub = xbox ? getSecondaryGameTitle(xbox) : (loc.publisher || '');
       const cover = (xbox && xbox.displayImage) ? xbox.displayImage : (loc.localIconUrl || 'app-icon.png');
-      const cardCls = xbox?.lostCompletionAlert ? 'is-alert' : (isComplete ? 'is-complete' : '');
+      const isLastViewedLocal = (!!state.lastViewedLocalId && loc.id === state.lastViewedLocalId) ||
+        (!!state.lastViewedTitleId && ((xbox && xbox.titleId === state.lastViewedTitleId) || loc.titleId === state.lastViewedTitleId));
+      const cardCls = [
+        xbox?.lostCompletionAlert ? 'is-alert' : (isComplete ? 'is-complete' : ''),
+        isLastViewedLocal ? 'is-last-viewed' : ''
+      ].filter(Boolean).join(' ');
       const sizeText = formatDiskSize(loc.sizeOnDiskBytes);
 
       let badgeHtml = `<span class="status-badge badge-incomplete">${esc(t('badge.unstarted'))}</span>`;
@@ -1482,6 +1583,7 @@
               </div>
               <div class="local-card-tags">
                 ${badgeHtml}
+                ${isLastViewedLocal ? `<span class="last-viewed-tag">${esc(t('badge.lastViewed'))}</span>` : ''}
                 ${loc.driveLetter ? `<span class="platform-tag">💾 ${esc(loc.driveLetter)}${sizeText ? ` · ${esc(sizeText)}` : ''}</span>` : ''}
                 ${xbox && xbox.minutesPlayed != null ? `<span class="platform-tag">⏱️ ${esc(formatPlaytime(xbox.minutesPlayed, true))}</span>` : ''}
               </div>
@@ -1696,6 +1798,9 @@
 
     if (!forceRefresh) {
       state.returnTab = state.activeTab;
+      state.savedScrollY[state.activeTab] = window.scrollY || 0;
+      state.lastViewedTitleId = titleId;
+      state.lastViewedLocalId = localFallbackGame?.id || findInstalledMatchForGame(game)?.id || '';
     }
     state.activeGame = game;
     state.activeAchievements = [];
@@ -2431,7 +2536,10 @@
         return;
       }
       const card = e.target.closest('[data-open-game]');
-      if (card) openGameDetail(card.getAttribute('data-open-game'), false);
+      if (card) {
+        state.lastOpenedFromRecent = !!e.target.closest('#recentGrid');
+        openGameDetail(card.getAttribute('data-open-game'), false);
+      }
     };
 
     $('recentGrid').addEventListener('click', handleGameClick);
@@ -2480,10 +2588,30 @@
     });
 
     // Detail View controls
-    $('backToLibraryBtn').addEventListener('click', () => {
-      if (state.returnTab === 'local') showLocalGamesView();
-      else if (state.returnTab === 'stats') showStatsView();
-      else { showLibraryView(); renderLibraryAll(); }
+    $('backToLibraryBtn').addEventListener('click', () => returnFromDetailView());
+    $('copyDetailTitleBtn')?.addEventListener('click', async () => {
+      const text = ($('detailTitlePrimary')?.textContent || '').trim();
+      if (!text || text === '--') return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const btn = $('copyDetailTitleBtn');
+        btn.classList.add('copied');
+        btn.innerHTML = `✅ <span>${esc(t('detail.copiedTitle'))}</span>`;
+        showToast(`📋 ${text}`, 'success', 2000);
+        clearTimeout(btn._resetTimer);
+        btn._resetTimer = setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.innerHTML = `📋 <span data-i18n="detail.copyTitle">${esc(t('detail.copyTitle'))}</span>`;
+        }, 1600);
+      } catch {}
+    });
+    $('detailTitleSecondary')?.addEventListener('click', async () => {
+      const text = ($('detailTitleSecondary')?.textContent || '').trim();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`📋 ${text}`, 'success', 2000);
+      } catch {}
     });
     $('detailLaunchBtn').addEventListener('click', async () => {
       const loc = state.installedGames.find((x) => x.id === $('detailLaunchBtn').dataset.localId);
@@ -2673,9 +2801,7 @@
         if (!$('settingsModal').classList.contains('hidden')) {
           $('settingsModal').classList.add('hidden');
         } else if (!$('detailView').classList.contains('hidden')) {
-          if (state.returnTab === 'local') showLocalGamesView();
-          else if (state.returnTab === 'stats') showStatsView();
-          else { showLibraryView(); renderLibraryAll(); }
+          returnFromDetailView();
         }
       }
     });
