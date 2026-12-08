@@ -167,7 +167,9 @@ public sealed class LocalCacheService
                     if (!game.EverCompleted100)
                     {
                         game.EverCompleted100 = true;
-                        game.FirstCompleted100Utc = DateTimeOffset.UtcNow;
+                        game.FirstCompleted100Utc = game.LastTimePlayedUtc.Year >= 2005
+                            ? game.LastTimePlayedUtc
+                            : DateTimeOffset.UtcNow;
                     }
                     game.PeakCompletedGamerscore = Math.Max(game.PeakCompletedGamerscore, game.TotalGamerscore);
                     game.PeakCompletedAchievements = Math.Max(game.PeakCompletedAchievements,
@@ -551,7 +553,9 @@ public sealed class LocalCacheService
                     if (!game.EverCompleted100)
                     {
                         game.EverCompleted100 = true;
-                        game.FirstCompleted100Utc = DateTimeOffset.UtcNow;
+                        game.FirstCompleted100Utc = game.LastTimePlayedUtc.Year >= 2005
+                            ? game.LastTimePlayedUtc
+                            : DateTimeOffset.UtcNow;
                     }
                     game.PeakCompletedGamerscore = Math.Max(game.PeakCompletedGamerscore, game.TotalGamerscore);
                     game.PeakCompletedAchievements = Math.Max(game.PeakCompletedAchievements, game.TotalAchievements);
@@ -683,8 +687,8 @@ public sealed class LocalCacheService
 
                 bool isExact = maxUnlock.HasValue;
                 DateTimeOffset? effectiveUtc = maxUnlock
-                    ?? (g.FirstCompleted100Utc.HasValue && g.FirstCompleted100Utc.Value.Year >= 2005 ? g.FirstCompleted100Utc : null)
-                    ?? (g.LastTimePlayedUtc.Year >= 2005 ? g.LastTimePlayedUtc : null);
+                    ?? (g.LastTimePlayedUtc.Year >= 2005 ? (DateTimeOffset?)g.LastTimePlayedUtc : null)
+                    ?? (g.FirstCompleted100Utc.HasValue && g.FirstCompleted100Utc.Value.Year >= 2005 ? g.FirstCompleted100Utc : null);
 
                 completedEntries.Add((new CompletedGameStatDto
                 {

@@ -1187,7 +1187,10 @@ html, body {
 .game-card.is-last-viewed,
 .game-row.is-last-viewed,
 .recent-card.is-last-viewed,
-.local-card.is-last-viewed {
+.local-card.is-last-viewed,
+.timeline-row.is-last-viewed,
+.yearly-wall-card.is-last-viewed,
+.yearly-highlight-tile.is-last-viewed {
   border-color: var(--xbox-mint) !important;
   box-shadow: 0 0 0 2.5px var(--xbox-mint-soft), 0 8px 24px rgba(16, 124, 16, 0.24);
   background: var(--bg-hover);
@@ -1196,7 +1199,10 @@ html, body {
 .game-card.is-last-viewed.focus-arrive,
 .game-row.is-last-viewed.focus-arrive,
 .recent-card.is-last-viewed.focus-arrive,
-.local-card.is-last-viewed.focus-arrive {
+.local-card.is-last-viewed.focus-arrive,
+.timeline-row.is-last-viewed.focus-arrive,
+.yearly-wall-card.is-last-viewed.focus-arrive,
+.yearly-highlight-tile.is-last-viewed.focus-arrive {
   animation: lastViewedPulse 1.15s ease-out;
 }
 

@@ -33,7 +33,7 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.10.0',
+    appVersion: '1.10.1',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -533,7 +533,7 @@
     renderLocalLibraryAll();
   }
 
-  async function showStatsView() {
+  async function showStatsView(opts = {}) {
     if (!state.isLoggedIn && state.games.length === 0) {
       showLoginView();
       return;
@@ -546,6 +546,7 @@
     $('profilePill').classList.remove('hidden');
     $('syncBtn').classList.remove('hidden');
     $('settingsBtn').classList.remove('hidden');
+    if (opts.skipReload && state.statsOverview) return;
     await loadAndRenderStats();
   }
 
@@ -711,6 +712,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '修复历年时间线年份归属 · 统计页返回记忆滚动位置',
+          items: [
+            '修复未缓存成就明细的老全成就游戏（如 2022 年游戏）因首次同步时间被误归入 2026 年的问题：改为优先采用真实成就解锁时间，其次采用 Xbox 官方真实最后游玩时间，历年统计立刻恢复准确。',
+            '修复从「📊 统计面板 / 历年年度总结」点开游戏再返回时滚回顶部的问题：返回统计页现在零刷新瞬间恢复原滚动位置，并高亮脉冲聚焦刚查看过的游戏卡片。'
+          ]
+        },
+        {
+          ver: 'v1.10.0',
           title: '统计面板重磅升级 · ✦ 神话全成就荣誉榜 & 历年年度总结',
           items: [
             '全局总览新增 Xbox ✦ 神话（Mythic）发光徽章与下一档神话里程碑进度，支持一键补齐未缓存游戏成就明细。',
@@ -828,6 +837,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Fix Historical Year Attribution & Preserve Stats Scroll Position',
+          items: [
+            'Fixed uncached historical 100% games (e.g. 2022 completions) being misattributed to 2026: now prioritizes exact achievement unlock timestamps, then Xbox Live LastTimePlayedUtc.',
+            'Fixed returning from game details to Stats / Yearly Recap resetting scroll to top: now instantly restores your exact scroll position and highlights the viewed game card.'
+          ]
+        },
+        {
+          ver: 'v1.10.0',
           title: 'Stats Dashboard Overhaul · ✦ Mythic Hall of Fame & Yearly Recaps',
           items: [
             'Added official-style Xbox ✦ Mythic badge & milestone progress on the Stats overview, plus one-click missing achievement cache hydration.',
@@ -1484,9 +1501,27 @@
         state.savedScrollY.local
       );
     } else if (state.returnTab === 'stats') {
-      showStatsView().then(() => {
+      const savedY = state.savedScrollY.stats || 0;
+      const viewedId = state.lastViewedTitleId;
+      showStatsView({ skipReload: true });
+      window.scrollTo({ top: savedY, behavior: 'instant' });
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'instant' });
         requestAnimationFrame(() => {
-          window.scrollTo({ top: state.savedScrollY.stats || 0, behavior: 'instant' });
+          window.scrollTo({ top: savedY, behavior: 'instant' });
+          const statsEl = $('statsView');
+          if (!statsEl || !viewedId) return;
+          statsEl.querySelectorAll('.is-last-viewed').forEach((el) => {
+            el.classList.remove('is-last-viewed', 'focus-arrive');
+          });
+          // Highlight matching game cards inside Stats / Yearly Recap without altering scroll
+          for (const el of statsEl.querySelectorAll('[data-open-game]')) {
+            if (el.getAttribute('data-open-game') === viewedId && !el.classList.contains('yearly-cover-mini')) {
+              el.classList.add('is-last-viewed');
+              void el.offsetWidth;
+              el.classList.add('focus-arrive');
+            }
+          }
         });
       });
     } else {

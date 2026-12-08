@@ -28,7 +28,7 @@ public sealed class AppController
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.10.0";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.10.1";
         }
     }
 
