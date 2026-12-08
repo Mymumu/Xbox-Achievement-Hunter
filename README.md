@@ -12,7 +12,13 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 👉 **[Download Latest Release / 下载最新版本 (v1.9.0)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
-  <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="520" />
+  <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
+</p>
+
+## 📸 Screenshot / 软件界面预览
+
+<p align="center">
+  <img src="docs/screenshot-main.png" alt="Xbox Achievement Hunter Main UI" width="880" />
 </p>
 
 ---
