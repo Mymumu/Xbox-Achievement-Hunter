@@ -1,0 +1,1758 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using XboxAchievementHunter.Models;
+
+namespace XboxAchievementHunter.Services;
+
+public sealed class XboxApiService
+{
+    private readonly HttpClient _http;
+    private readonly HttpClient _translateHttp;
+
+    public XboxApiService()
+    {
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        };
+        _http = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(35)
+        };
+        _translateHttp = new HttpClient(new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        })
+        {
+            Timeout = TimeSpan.FromSeconds(20)
+        };
+    }
+
+    public async Task<(string Xuid, string Gamertag)> VerifyBasicProfileAsync(string xauth, CancellationToken ct = default)
+    {
+        using var doc = await GetJsonAsync(
+            "https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag",
+            xauth,
+            contractVersion: "2",
+            acceptLanguage: "en-US",
+            ct);
+
+        var users = doc.RootElement.GetProperty("profileUsers");
+        if (users.GetArrayLength() == 0)
+            throw new InvalidOperationException("未找到 Xbox 账号信息。");
+
+        var user = users[0];
+        var xuid = user.GetProperty("id").GetString() ?? "";
+        var gamertag = "";
+        if (user.TryGetProperty("settings", out var settings) && settings.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var s in settings.EnumerateArray())
+            {
+                if (s.TryGetProperty("id", out var idEl) && idEl.GetString() == "Gamertag")
+                {
+                    gamertag = s.TryGetProperty("value", out var vEl) ? vEl.GetString() ?? "" : "";
+                    break;
+                }
+            }
+        }
+        if (string.IsNullOrWhiteSpace(xuid))
+            throw new InvalidOperationException("Xbox 账号 XUID 为空。");
+        return (xuid, gamertag);
+    }
+
+    public async Task<UserProfileCache> GetUserProfileAsync(string xauth, string xuid, CancellationToken ct = default)
+    {
+        try
+        {
+            var url = $"https://peoplehub.xboxlive.com/users/me/people/xuids({xuid})/decoration/detail,preferredColor,presenceDetail";
+            using var doc = await GetJsonAsync(url, xauth, contractVersion: "5", acceptLanguage: "en-US", ct);
+
+            if (doc.RootElement.TryGetProperty("people", out var people) &&
+                people.ValueKind == JsonValueKind.Array &&
+                people.GetArrayLength() > 0)
+            {
+                var p = people[0];
+                var profile = new UserProfileCache
+                {
+                    Xuid = GetString(p, "xuid", xuid),
+                    Gamertag = GetString(p, "gamertag", ""),
+                    ModernGamertag = GetString(p, "uniqueModernGamertag", GetString(p, "modernGamertag", "")),
+                    GamerpicUrl = GetString(p, "displayPicRaw", "").Replace("&mode=Padding", ""),
+                    Gamerscore = ParseInt(GetString(p, "gamerScore", "0")),
+                    LastUpdatedUtc = DateTimeOffset.UtcNow
+                };
+
+                if (p.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.Object)
+                {
+                    profile.AccountTier = GetString(detail, "accountTier", "");
+                }
+                if (p.TryGetProperty("presenceDetails", out var presArr) &&
+                    presArr.ValueKind == JsonValueKind.Array &&
+                    presArr.GetArrayLength() > 0)
+                {
+                    var pres = presArr[0];
+                    profile.ActiveDevice = GetString(pres, "device", "");
+                    profile.CurrentlyPlaying = GetString(pres, "presenceText", "");
+                }
+
+                return profile;
+            }
+        }
+        catch
+        {
+            // Fallback to basic profile endpoint below
+        }
+
+        var (basicXuid, basicTag) = await VerifyBasicProfileAsync(xauth, ct);
+        return new UserProfileCache
+        {
+            Xuid = basicXuid,
+            Gamertag = basicTag,
+            ModernGamertag = basicTag,
+            LastUpdatedUtc = DateTimeOffset.UtcNow
+        };
+    }
+
+    /// <summary>
+    /// Fetches the complete title history in both English and Simplified Chinese in parallel
+    /// so users can search and view titles in either language without extra latency.
+    /// </summary>
+    public async Task<List<TitleHubRecord>> GetTitleHistoryBilingualAsync(string xauth, string xuid, CancellationToken ct = default)
+    {
+        var url = $"https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titleHistory/decoration/Achievement,detail,scid?maxItems=10000";
+
+        var enTask = GetJsonAsync(url, xauth, contractVersion: "2", acceptLanguage: "en-US", ct);
+        var zhTask = TryGetJsonAsync(url, xauth, contractVersion: "2", acceptLanguage: "zh-CN", ct);
+
+        await Task.WhenAll((Task)enTask, zhTask);
+
+        using var enDoc = enTask.Result;
+        using var zhDoc = zhTask.Result;
+
+        var zhNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (zhDoc != null && zhDoc.RootElement.TryGetProperty("titles", out var zhTitles) && zhTitles.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in zhTitles.EnumerateArray())
+            {
+                var tid = GetString(item, "titleId", "");
+                var name = GetString(item, "name", "");
+                if (!string.IsNullOrWhiteSpace(tid) && !string.IsNullOrWhiteSpace(name))
+                    zhNames[tid] = name;
+            }
+        }
+
+        var list = new List<TitleHubRecord>();
+        if (!enDoc.RootElement.TryGetProperty("titles", out var titlesEl) || titlesEl.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var item in titlesEl.EnumerateArray())
+        {
+            var titleId = GetString(item, "titleId", "");
+            if (string.IsNullOrWhiteSpace(titleId)) continue;
+
+            var nameEn = GetString(item, "name", "Unknown Title");
+            var nameZh = zhNames.TryGetValue(titleId, out var zn) ? zn : nameEn;
+
+            var devices = new List<string>();
+            if (item.TryGetProperty("devices", out var devEl) && devEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var d in devEl.EnumerateArray())
+                {
+                    var ds = d.GetString();
+                    if (!string.IsNullOrWhiteSpace(ds)) devices.Add(ds);
+                }
+            }
+
+            var displayImage = GetString(item, "displayImage", "");
+            if (displayImage.Contains("store-images.s-microsoft.com", StringComparison.OrdinalIgnoreCase) &&
+                !displayImage.Contains('?'))
+            {
+                displayImage += "?w=320&h=320&format=jpg";
+            }
+
+            DateTimeOffset lastPlayed = DateTimeOffset.MinValue;
+            if (item.TryGetProperty("titleHistory", out var th) && th.ValueKind == JsonValueKind.Object)
+            {
+                var ltpStr = GetString(th, "lastTimePlayed", "");
+                if (DateTimeOffset.TryParse(ltpStr, out var parsed))
+                    lastPlayed = parsed;
+            }
+
+            int curAch = 0, totAch = 0, curG = 0, totG = 0, sourceVer = 2;
+            double progress = 0;
+            if (item.TryGetProperty("achievement", out var ach) && ach.ValueKind == JsonValueKind.Object)
+            {
+                curAch = GetInt(ach, "currentAchievements");
+                totAch = GetInt(ach, "totalAchievements");
+                curG = GetInt(ach, "currentGamerscore");
+                totG = GetInt(ach, "totalGamerscore");
+                progress = GetDouble(ach, "progressPercentage");
+                sourceVer = GetInt(ach, "sourceVersion", 2);
+            }
+
+            bool is360 = sourceVer == 1 ||
+                         devices.Contains("Xbox360", StringComparer.OrdinalIgnoreCase) ||
+                         devices.Contains("Mobile", StringComparer.OrdinalIgnoreCase);
+
+            list.Add(new TitleHubRecord
+            {
+                TitleId = titleId,
+                Pfn = GetString(item, "pfn", ""),
+                ServiceConfigId = GetString(item, "serviceConfigId", ""),
+                NameEn = nameEn,
+                NameZh = nameZh,
+                DisplayImage = displayImage,
+                Devices = devices,
+                MediaItemType = GetString(item, "mediaItemType", ""),
+                IsXbox360 = is360,
+                LastTimePlayedUtc = lastPlayed,
+                CurrentAchievements = curAch,
+                TotalAchievements = totAch,
+                CurrentGamerscore = curG,
+                TotalGamerscore = totG,
+                ProgressPercentage = progress
+            });
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Batch-fetches MinutesPlayed stats from Xbox Live UserStats API (up to 80 titles per request).
+    /// </summary>
+    public async Task<Dictionary<string, int>> GetMinutesPlayedBatchAsync(
+        string xauth, string xuid, IEnumerable<string> titleIds, CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var uniqueIds = titleIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (uniqueIds.Count == 0) return result;
+
+        const int chunkSize = 80;
+        var chunks = new List<List<string>>();
+        for (int i = 0; i < uniqueIds.Count; i += chunkSize)
+        {
+            chunks.Add(uniqueIds.GetRange(i, Math.Min(chunkSize, uniqueIds.Count - i)));
+        }
+
+        using var gate = new SemaphoreSlim(3, 3);
+        var tasks = chunks.Select(async chunk =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var payload = new
+                {
+                    arrangebyfield = "xuid",
+                    xuids = new[] { xuid },
+                    stats = chunk.Select(tid => new { name = "MinutesPlayed", titleid = tid }).ToList()
+                };
+
+                var jsonBody = JsonSerializer.Serialize(payload);
+                using var req = new HttpRequestMessage(HttpMethod.Post, "https://userstats.xboxlive.com/batch")
+                {
+                    Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
+                };
+                req.Headers.TryAddWithoutValidation("Authorization", xauth);
+                req.Headers.Add("x-xbl-contract-version", "2");
+                req.Headers.Add("Accept", "application/json");
+                req.Headers.Add("Accept-Language", "en-US");
+
+                using var resp = await _http.SendAsync(req, ct);
+                if (resp.StatusCode == HttpStatusCode.Unauthorized)
+                    throw new XboxUnauthorizedException("Xbox Live 登录已过期 (HTTP 401)。");
+                if (!resp.IsSuccessStatusCode)
+                    return;
+
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(body);
+
+                JsonElement collections;
+                if (!doc.RootElement.TryGetProperty("statlistscollection", out collections) &&
+                    !doc.RootElement.TryGetProperty("statListsCollection", out collections))
+                {
+                    return;
+                }
+
+                if (collections.ValueKind != JsonValueKind.Array) return;
+
+                foreach (var col in collections.EnumerateArray())
+                {
+                    if (!col.TryGetProperty("stats", out var statsArr) || statsArr.ValueKind != JsonValueKind.Array)
+                        continue;
+
+                    foreach (var st in statsArr.EnumerateArray())
+                    {
+                        var tid = GetString(st, "titleid", GetString(st, "titleId", ""));
+                        if (string.IsNullOrWhiteSpace(tid)) continue;
+
+                        if (st.TryGetProperty("value", out var valEl))
+                        {
+                            string rawVal = valEl.ValueKind == JsonValueKind.String
+                                ? valEl.GetString() ?? ""
+                                : valEl.GetRawText();
+
+                            if (double.TryParse(rawVal, NumberStyles.Any, CultureInfo.InvariantCulture, out double mins) && mins >= 0)
+                            {
+                                lock (result)
+                                {
+                                    result[tid] = (int)Math.Round(mins);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (XboxUnauthorizedException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Best-effort per chunk
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+        return result;
+    }
+
+    private static readonly Regex ExtraStoreTitleRegex = new(
+        @"\b(add-?on|upgrade|soundtrack|artbook|season pass|expansion pass|friend'?s pass|dlc|demo|beta|test server)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Fetches all owned digital Xbox/PC base games from one or more Microsoft Store accounts
+    /// (e.g. primary account + shared/regional alt accounts) + DisplayCatalog in EN/ZH,
+    /// skipping already-cached ProductIds for fast incremental syncs while keeping ownership labels up to date.
+    /// </summary>
+    public async Task<OwnedStoreSyncBatch> GetOwnedStoreGamesMultiAccountAsync(
+        List<StoreMarketplaceToken> storeAccounts,
+        string xboxLiveXauth,
+        string primaryXuid,
+        HashSet<string>? alreadyKnownProductIds = null,
+        Action<string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        const string collectionsUrl = "https://collections.mp.microsoft.com/v7.0/collections/query";
+        var ownedByProductId = new Dictionary<string, (bool IsGold, DateTimeOffset Acquired, List<string> Owners)>(StringComparer.OrdinalIgnoreCase);
+        var accountCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        for (int accIdx = 0; accIdx < storeAccounts.Count; accIdx++)
+        {
+            var acc = storeAccounts[accIdx];
+            if (string.IsNullOrWhiteSpace(acc.MarketplaceXAuth)) continue;
+
+            string effectiveXuid = !string.IsNullOrWhiteSpace(acc.Xuid) ? acc.Xuid : primaryXuid;
+            string accLabel = !string.IsNullOrWhiteSpace(acc.Label) ? acc.Label : (acc.IsPrimaryAccount ? "主号" : "副号");
+            onProgress?.Invoke(storeAccounts.Count > 1
+                ? $"正在读取商店库存 ({accIdx + 1}/{storeAccounts.Count})：{accLabel}..."
+                : $"正在读取微软商店已拥有库存：{accLabel}...");
+
+            var accProductIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? continuationToken = null;
+            try
+            {
+                for (int page = 1; page <= 50; page++)
+                {
+                    var body = new Dictionary<string, object>
+                    {
+                        ["maxPageSize"] = 1000,
+                        ["excludeDuplicates"] = true,
+                        ["market"] = "US",
+                        ["validityType"] = "All",
+                        ["beneficiaries"] = new[]
+                        {
+                            new Dictionary<string, string>
+                            {
+                                ["identityType"] = "xuid",
+                                ["identityValue"] = effectiveXuid,
+                                ["localTicketReference"] = "xah"
+                            }
+                        }
+                    };
+                    if (!string.IsNullOrWhiteSpace(continuationToken))
+                        body["continuationToken"] = continuationToken;
+
+                    using var req = new HttpRequestMessage(HttpMethod.Post, collectionsUrl)
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+                    };
+                    req.Headers.TryAddWithoutValidation("Authorization", acc.MarketplaceXAuth);
+                    req.Headers.Add("MS-CV", Guid.NewGuid().ToString("N").ToUpperInvariant() + ".0");
+                    req.Headers.Add("Accept", "application/json");
+
+                    using var resp = await _http.SendAsync(req, ct);
+                    if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+                        break;
+
+                    var text = await resp.Content.ReadAsStringAsync(ct);
+                    if (!resp.IsSuccessStatusCode)
+                        break;
+
+                    using var doc = JsonDocument.Parse(text);
+                    if (!doc.RootElement.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array)
+                        break;
+
+                    int pageCount = 0;
+                    foreach (var item in itemsEl.EnumerateArray())
+                    {
+                        pageCount++;
+                        var productId = GetString(item, "productId", "").ToUpperInvariant();
+                        if (string.IsNullOrWhiteSpace(productId)) continue;
+                        if (productId.StartsWith("CFQ7TTC0", StringComparison.OrdinalIgnoreCase)) continue; // subscriptions
+
+                        var kind = GetString(item, "productKind", "");
+                        var status = GetString(item, "status", "");
+                        var skuType = GetString(item, "skuType", "");
+                        bool isTrial = GetBool(item, "isTrial");
+
+                        if (!string.Equals(kind, "Game", StringComparison.OrdinalIgnoreCase) ||
+                            !string.Equals(status, "Active", StringComparison.OrdinalIgnoreCase) ||
+                            isTrial ||
+                            string.Equals(skuType, "Trial", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        accProductIds.Add(productId);
+                        bool isGold = GetBool(item, "licensingRequired");
+                        DateTimeOffset acquired = DateTimeOffset.MinValue;
+                        if (DateTimeOffset.TryParse(GetString(item, "acquiredDate", ""), out var acq) && acq.Year > 1990)
+                            acquired = acq;
+
+                        if (!ownedByProductId.TryGetValue(productId, out var prev))
+                        {
+                            ownedByProductId[productId] = (isGold, acquired, new List<string> { accLabel });
+                        }
+                        else
+                        {
+                            if (!prev.Owners.Contains(accLabel, StringComparer.OrdinalIgnoreCase))
+                                prev.Owners.Add(accLabel);
+                            ownedByProductId[productId] = (
+                                prev.IsGold && isGold,
+                                acquired > prev.Acquired ? acquired : prev.Acquired,
+                                prev.Owners);
+                        }
+                    }
+
+                    continuationToken = GetString(doc.RootElement, "continuationToken", "");
+                    if (string.IsNullOrWhiteSpace(continuationToken) || pageCount == 0)
+                        break;
+                }
+            }
+            catch
+            {
+                // Isolate single Store account failure so other accounts still complete
+            }
+
+            accountCounts[acc.AccountId] = accProductIds.Count;
+        }
+
+        if (ownedByProductId.Count == 0)
+        {
+            return new OwnedStoreSyncBatch
+            {
+                TotalCollectionGameItems = 0,
+                AccountOwnedCounts = accountCounts
+            };
+        }
+
+        // Map ownership labels for ALL products (including already-cached ones so labels stay fresh with 0 extra catalog calls!)
+        var ownershipMap = new Dictionary<string, (List<string> Owners, DateTimeOffset Acquired)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in ownedByProductId)
+        {
+            ownershipMap[kv.Key] = (new List<string>(kv.Value.Owners), kv.Value.Acquired);
+        }
+
+        // Incremental skip: only fetch catalog details for ProductIds we haven't already resolved & cached!
+        var idsToFetch = alreadyKnownProductIds == null || alreadyKnownProductIds.Count == 0
+            ? ownedByProductId.Keys.ToList()
+            : ownedByProductId.Keys.Where(id => !alreadyKnownProductIds.Contains(id)).ToList();
+
+        if (idsToFetch.Count == 0)
+        {
+            onProgress?.Invoke($"商店已购库存无新增（共 {ownedByProductId.Count} 项已缓存）");
+            return new OwnedStoreSyncBatch
+            {
+                TotalCollectionGameItems = ownedByProductId.Count,
+                AccountOwnedCounts = accountCounts,
+                OwnershipByProductId = ownershipMap
+            };
+        }
+
+        onProgress?.Invoke($"发现 {ownedByProductId.Count} 项已购商品（需新解析 {idsToFetch.Count} 项）...");
+
+        var catalog = await FetchDisplayCatalogBilingualAsync(
+            idsToFetch,
+            (done, total) => onProgress?.Invoke($"正在解析微软商店目录：{done} / {total}..."),
+            ct);
+
+        // Expand bundles (1 pass) for newly fetched products
+        var bundleChildIds = new Dictionary<string, (bool IsGold, DateTimeOffset Acquired, List<string> Owners)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pid in idsToFetch)
+        {
+            if (catalog.TryGetValue(pid, out var prod) && prod.BundledIds.Count > 0)
+            {
+                var meta = ownedByProductId[pid];
+                foreach (var childId in prod.BundledIds)
+                {
+                    // Always propagate parent bundle's owner labels into ownershipMap even if childId was already cached!
+                    if (!ownershipMap.TryGetValue(childId, out var existingOwn))
+                    {
+                        ownershipMap[childId] = (new List<string>(meta.Owners), meta.Acquired);
+                    }
+                    else
+                    {
+                        foreach (var lbl in meta.Owners)
+                        {
+                            if (!existingOwn.Owners.Contains(lbl, StringComparer.OrdinalIgnoreCase))
+                                existingOwn.Owners.Add(lbl);
+                        }
+                        if (meta.Acquired > existingOwn.Acquired)
+                            ownershipMap[childId] = (existingOwn.Owners, meta.Acquired);
+                    }
+
+                    bool alreadyHave = ownedByProductId.ContainsKey(childId) ||
+                                       catalog.ContainsKey(childId) ||
+                                       (alreadyKnownProductIds?.Contains(childId) == true);
+                    if (!alreadyHave)
+                    {
+                        bundleChildIds.TryAdd(childId, (meta.IsGold, meta.Acquired, new List<string>(meta.Owners)));
+                    }
+                }
+            }
+        }
+
+        if (bundleChildIds.Count > 0)
+        {
+            var childCatalog = await FetchDisplayCatalogBilingualAsync(
+                bundleChildIds.Keys,
+                (done, total) => onProgress?.Invoke($"正在拆解合集捆绑包：{done} / {total}..."),
+                ct);
+            foreach (var kv in childCatalog) catalog[kv.Key] = kv.Value;
+            foreach (var kv in bundleChildIds) ownedByProductId.TryAdd(kv.Key, kv.Value);
+        }
+
+        var processedIds = new List<string>(idsToFetch.Count + bundleChildIds.Count);
+        processedIds.AddRange(idsToFetch);
+        processedIds.AddRange(bundleChildIds.Keys);
+
+        var records = new List<OwnedStoreGameRecord>();
+        foreach (var pid in processedIds)
+        {
+            if (!catalog.TryGetValue(pid, out var prod)) continue;
+            if (!ownedByProductId.TryGetValue(pid, out var meta)) continue;
+            // Only keep genuine base games; skip DLCs (Durable), Consumables, Passes, Apps, etc.
+            if (!string.Equals(prod.ProductKind, "Game", StringComparison.OrdinalIgnoreCase)) continue;
+            if (prod.IsDemo) continue;
+            if (string.IsNullOrWhiteSpace(prod.NameEn) && string.IsNullOrWhiteSpace(prod.NameZh)) continue;
+            if (prod.BundledIds.Count > 0 && !prod.HasPackages) continue;
+            if (!prod.HasPackages && ExtraStoreTitleRegex.IsMatch(prod.NameEn)) continue;
+
+            records.Add(new OwnedStoreGameRecord
+            {
+                StoreProductId = pid,
+                TitleId = prod.XboxTitleId,
+                Pfn = prod.Pfn,
+                NameEn = string.IsNullOrWhiteSpace(prod.NameEn) ? prod.NameZh : prod.NameEn,
+                NameZh = string.IsNullOrWhiteSpace(prod.NameZh) ? prod.NameEn : prod.NameZh,
+                DisplayImage = prod.DisplayImage,
+                Devices = prod.Devices,
+                IsPlayAnywhere = prod.IsPlayAnywhere,
+                IsGamesWithGold = meta.IsGold,
+                AcquiredDateUtc = meta.Acquired,
+                OwnedByAccounts = new List<string>(meta.Owners)
+            });
+        }
+
+        // Batch-resolve missing Xbox TitleIds & TotalGamerscore via TitleHub in parallel!
+        var pfnsToResolve = records
+            .Where(r => !string.IsNullOrWhiteSpace(r.Pfn) && (string.IsNullOrWhiteSpace(r.TitleId) || r.TotalGamerscore == 0))
+            .Select(r => r.Pfn)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (pfnsToResolve.Count > 0 && !string.IsNullOrWhiteSpace(xboxLiveXauth))
+        {
+            var resolvedByPfn = await ResolveTitlesByPfnBatchAsync(
+                xboxLiveXauth,
+                primaryXuid,
+                pfnsToResolve,
+                (done, total) => onProgress?.Invoke($"正在匹配游戏成就信息：{done} / {total}..."),
+                ct);
+            foreach (var rec in records)
+            {
+                if (!string.IsNullOrWhiteSpace(rec.Pfn) && resolvedByPfn.TryGetValue(rec.Pfn, out var info))
+                {
+                    if (string.IsNullOrWhiteSpace(rec.TitleId) && !string.IsNullOrWhiteSpace(info.TitleId))
+                        rec.TitleId = info.TitleId;
+                    if (info.TotalGamerscore > 0)
+                        rec.TotalGamerscore = info.TotalGamerscore;
+                    if (info.TotalAchievements > 0)
+                        rec.TotalAchievements = info.TotalAchievements;
+                }
+            }
+        }
+
+        return new OwnedStoreSyncBatch
+        {
+            TotalCollectionGameItems = ownedByProductId.Count,
+            AccountOwnedCounts = accountCounts,
+            OwnershipByProductId = ownershipMap,
+            Records = records,
+            ProcessedProductIds = processedIds
+        };
+    }
+
+    private async Task<Dictionary<string, CatalogParsedProduct>> FetchDisplayCatalogBilingualAsync(
+        IEnumerable<string> productIds, Action<int, int>? onProgress, CancellationToken ct)
+    {
+        var ids = productIds.Select(p => p.Trim().ToUpperInvariant()).Where(p => !string.IsNullOrEmpty(p)).Distinct().ToList();
+        var map = new Dictionary<string, CatalogParsedProduct>(StringComparer.OrdinalIgnoreCase);
+        if (ids.Count == 0) return map;
+
+        const int batchSize = 20;
+        var batches = new List<List<string>>();
+        for (int i = 0; i < ids.Count; i += batchSize)
+            batches.Add(ids.GetRange(i, Math.Min(batchSize, ids.Count - i)));
+
+        int completedItems = 0;
+        using var gate = new SemaphoreSlim(12, 12);
+        var tasks = batches.Select(async batch =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var joined = string.Join(",", batch);
+                // Details template has TitleId/PFN/Bundles/Images; lightweight Browse template (3.5x smaller) gives Chinese titles!
+                var enUrl = $"https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={joined}&market=US&languages=en-US,neutral&fieldsTemplate=Details";
+                var zhUrl = $"https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={joined}&market=HK&languages=zh-CN,zh-Hans,en-US,neutral&fieldsTemplate=Browse";
+
+                using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                batchCts.CancelAfter(TimeSpan.FromSeconds(15));
+
+                var enTask = TryGetPublicJsonAsync(enUrl, batchCts.Token);
+                var zhTask = TryGetPublicJsonAsync(zhUrl, batchCts.Token);
+                await Task.WhenAll(enTask, zhTask);
+
+                using var enDoc = enTask.Result;
+                using var zhDoc = zhTask.Result;
+
+                var zhTitles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (zhDoc != null && zhDoc.RootElement.TryGetProperty("Products", out var zhProds) && zhProds.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in zhProds.EnumerateArray())
+                    {
+                        var pid = GetString(p, "ProductId", "").ToUpperInvariant();
+                        if (string.IsNullOrEmpty(pid)) continue;
+                        if (p.TryGetProperty("LocalizedProperties", out var lps) && lps.ValueKind == JsonValueKind.Array && lps.GetArrayLength() > 0)
+                        {
+                            var title = GetString(lps[0], "ProductTitle", "");
+                            if (!string.IsNullOrWhiteSpace(title)) zhTitles[pid] = title;
+                        }
+                    }
+                }
+
+                var primaryDoc = enDoc ?? zhDoc;
+                if (primaryDoc == null || !primaryDoc.RootElement.TryGetProperty("Products", out var prods) || prods.ValueKind != JsonValueKind.Array)
+                    return;
+
+                foreach (var p in prods.EnumerateArray())
+                {
+                    var pid = GetString(p, "ProductId", "").ToUpperInvariant();
+                    if (string.IsNullOrEmpty(pid)) continue;
+
+                    var parsed = ParseCatalogProduct(p, pid, zhTitles.TryGetValue(pid, out var zt) ? zt : "");
+                    lock (map)
+                    {
+                        map[pid] = parsed;
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                int doneNow = Interlocked.Add(ref completedItems, batch.Count);
+                onProgress?.Invoke(Math.Min(doneNow, ids.Count), ids.Count);
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+        return map;
+    }
+
+    public async Task<Dictionary<string, string>> FetchStoreProductKindsAsync(
+        IEnumerable<string> productIds, CancellationToken ct = default)
+    {
+        var ids = productIds
+            .Select(p => p.Trim().ToUpperInvariant())
+            .Where(p => !string.IsNullOrEmpty(p))
+            .Distinct()
+            .ToList();
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (ids.Count == 0) return map;
+
+        const int batchSize = 20;
+        var batches = new List<List<string>>();
+        for (int i = 0; i < ids.Count; i += batchSize)
+            batches.Add(ids.GetRange(i, Math.Min(batchSize, ids.Count - i)));
+
+        using var gate = new SemaphoreSlim(12, 12);
+        var tasks = batches.Select(async batch =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var joined = string.Join(",", batch);
+                var url = $"https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={joined}&market=US&languages=en-US&fieldsTemplate=Browse";
+                using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                batchCts.CancelAfter(TimeSpan.FromSeconds(15));
+                using var doc = await TryGetPublicJsonAsync(url, batchCts.Token);
+                if (doc == null || !doc.RootElement.TryGetProperty("Products", out var prods) || prods.ValueKind != JsonValueKind.Array)
+                    return;
+
+                foreach (var p in prods.EnumerateArray())
+                {
+                    var pid = GetString(p, "ProductId", "").ToUpperInvariant();
+                    var kind = GetString(p, "ProductKind", "");
+                    if (!string.IsNullOrEmpty(pid) && !string.IsNullOrEmpty(kind))
+                    {
+                        lock (map)
+                        {
+                            map[pid] = kind;
+                        }
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+        return map;
+    }
+
+    private static CatalogParsedProduct ParseCatalogProduct(JsonElement p, string pid, string zhTitleOverride)
+    {
+        var parsed = new CatalogParsedProduct
+        {
+            ProductId = pid,
+            ProductKind = GetString(p, "ProductKind", "")
+        };
+
+        if (p.TryGetProperty("LocalizedProperties", out var lps) && lps.ValueKind == JsonValueKind.Array && lps.GetArrayLength() > 0)
+        {
+            var lp = lps[0];
+            parsed.NameEn = GetString(lp, "ProductTitle", "");
+            parsed.NameZh = !string.IsNullOrWhiteSpace(zhTitleOverride) ? zhTitleOverride : parsed.NameEn;
+
+            if (lp.TryGetProperty("Images", out var imgs) && imgs.ValueKind == JsonValueKind.Array)
+            {
+                var preferredPurposes = new[] { "BoxArt", "Tile", "Poster", "BrandedKeyArt", "Logo" };
+                foreach (var purpose in preferredPurposes)
+                {
+                    string bestUrl = "";
+                    int bestW = -1;
+                    foreach (var img in imgs.EnumerateArray())
+                    {
+                        if (!string.Equals(GetString(img, "ImagePurpose", ""), purpose, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var u = GetString(img, "Uri", "");
+                        int w = GetInt(img, "Width");
+                        if (!string.IsNullOrWhiteSpace(u) && w >= bestW)
+                        {
+                            bestW = w;
+                            bestUrl = u;
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(bestUrl))
+                    {
+                        if (bestUrl.StartsWith("//")) bestUrl = "https:" + bestUrl;
+                        if (bestUrl.Contains("store-images.s-microsoft.com", StringComparison.OrdinalIgnoreCase) && !bestUrl.Contains('?'))
+                            bestUrl += "?w=320&h=320&format=jpg";
+                        parsed.DisplayImage = bestUrl;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Extract XboxTitleId from AlternateIds if available
+        if (p.TryGetProperty("AlternateIds", out var altIds) && altIds.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var aid in altIds.EnumerateArray())
+            {
+                var idType = GetString(aid, "IdType", "");
+                if (string.Equals(idType, "XboxTitleId", StringComparison.OrdinalIgnoreCase))
+                {
+                    var val = GetString(aid, "Value", "").Trim();
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        // Handle decimal or hex TitleId cleanly
+                        if (ulong.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong decVal))
+                            parsed.XboxTitleId = decVal.ToString(CultureInfo.InvariantCulture);
+                        else if (uint.TryParse(val, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint hexVal))
+                            parsed.XboxTitleId = hexVal.ToString(CultureInfo.InvariantCulture);
+                        break;
+                    }
+                }
+            }
+        }
+
+        string propPfn = "";
+        if (p.TryGetProperty("Properties", out var props) && props.ValueKind == JsonValueKind.Object)
+        {
+            parsed.IsDemo = GetBool(props, "IsDemo");
+            propPfn = GetString(props, "PackageFamilyName", "");
+        }
+
+        bool hasPc = false;
+        bool hasXbox = false;
+        string pcPfn = "";
+
+        if (p.TryGetProperty("DisplaySkuAvailabilities", out var skus) && skus.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var sa in skus.EnumerateArray())
+            {
+                if (!sa.TryGetProperty("Sku", out var sku) || !sku.TryGetProperty("Properties", out var sp))
+                    continue;
+
+                if (GetBool(sp, "XboxXPA")) parsed.IsPlayAnywhere = true;
+
+                if (sp.TryGetProperty("BundledSkus", out var bskus) && bskus.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var bs in bskus.EnumerateArray())
+                    {
+                        var bid = GetString(bs, "BigId", "").ToUpperInvariant();
+                        if (!string.IsNullOrWhiteSpace(bid) && !parsed.BundledIds.Contains(bid))
+                            parsed.BundledIds.Add(bid);
+                    }
+                }
+
+                if (sp.TryGetProperty("Packages", out var pkgs) && pkgs.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var pkg in pkgs.EnumerateArray())
+                    {
+                        parsed.HasPackages = true;
+                        var pkgPfn = GetString(pkg, "PackageFamilyName", "");
+                        bool pkgIsPc = false;
+                        if (pkg.TryGetProperty("PlatformDependencies", out var deps) && deps.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var dep in deps.EnumerateArray())
+                            {
+                                var pn = GetString(dep, "PlatformName", "");
+                                if (pn.Equals("Windows.Desktop", StringComparison.OrdinalIgnoreCase) ||
+                                    pn.Equals("Windows.Universal", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    hasPc = true;
+                                    pkgIsPc = true;
+                                }
+                                else if (pn.Equals("Windows.Xbox", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    hasXbox = true;
+                                }
+                            }
+                        }
+                        if (pkgIsPc && !string.IsNullOrWhiteSpace(pkgPfn) && string.IsNullOrWhiteSpace(pcPfn))
+                            pcPfn = pkgPfn;
+                    }
+                }
+            }
+        }
+
+        parsed.Pfn = !string.IsNullOrWhiteSpace(pcPfn) ? pcPfn : propPfn;
+        if (parsed.IsPlayAnywhere)
+        {
+            hasPc = true;
+            hasXbox = true;
+        }
+        if (hasPc) parsed.Devices.Add("PC");
+        if (hasXbox) parsed.Devices.Add("XboxSeries");
+        if (parsed.Devices.Count == 0) parsed.Devices.Add("XboxOne");
+
+        return parsed;
+    }
+
+    private async Task<Dictionary<string, (string TitleId, int TotalGamerscore, int TotalAchievements)>> ResolveTitlesByPfnBatchAsync(
+        string xauth, string xuid, List<string> pfns, Action<int, int>? onProgress, CancellationToken ct)
+    {
+        var map = new Dictionary<string, (string, int, int)>(StringComparer.OrdinalIgnoreCase);
+        const int batchSize = 50;
+        var url = $"https://titlehub.xboxlive.com/users/xuid({xuid})/titles/batch/decoration/Achievement,detail";
+
+        var chunks = new List<List<string>>();
+        for (int i = 0; i < pfns.Count; i += batchSize)
+            chunks.Add(pfns.GetRange(i, Math.Min(batchSize, pfns.Count - i)));
+
+        int doneCount = 0;
+        using var gate = new SemaphoreSlim(6, 6);
+        var tasks = chunks.Select(async chunk =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                reqCts.CancelAfter(TimeSpan.FromSeconds(15));
+
+                var body = JsonSerializer.Serialize(new { pfns = chunk });
+                using var req = new HttpRequestMessage(HttpMethod.Post, url)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+                req.Headers.TryAddWithoutValidation("Authorization", xauth);
+                req.Headers.Add("x-xbl-contract-version", "2");
+                req.Headers.Add("Accept", "application/json");
+                req.Headers.Add("Accept-Language", "en-US");
+
+                using var resp = await _http.SendAsync(req, reqCts.Token);
+                if (!resp.IsSuccessStatusCode) return;
+                var json = await resp.Content.ReadAsStringAsync(reqCts.Token);
+                using var doc = JsonDocument.Parse(json);
+                if (!doc.RootElement.TryGetProperty("titles", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                    return;
+
+                foreach (var item in arr.EnumerateArray())
+                {
+                    var pfn = GetString(item, "pfn", "");
+                    var tid = GetString(item, "titleId", "");
+                    if (string.IsNullOrWhiteSpace(pfn) || string.IsNullOrWhiteSpace(tid)) continue;
+
+                    int totG = 0, totAch = 0;
+                    if (item.TryGetProperty("achievement", out var ach) && ach.ValueKind == JsonValueKind.Object)
+                    {
+                        totG = GetInt(ach, "totalGamerscore");
+                        totAch = GetInt(ach, "totalAchievements");
+                    }
+                    lock (map)
+                    {
+                        map[pfn] = (tid, totG, totAch);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                int now = Interlocked.Add(ref doneCount, chunk.Count);
+                onProgress?.Invoke(Math.Min(now, pfns.Count), pfns.Count);
+                gate.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+        return map;
+    }
+
+    private async Task<JsonDocument?> TryGetPublicJsonAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var resp = await _http.GetAsync(url, ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            var content = await resp.Content.ReadAsStringAsync(ct);
+            return JsonDocument.Parse(content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Fetches achievements for a title in both en-US and zh-CN in parallel, merging them into
+    /// bilingual CachedAchievement entries. Automatically supports both OneCore (Xbox One/Series/PC)
+    /// and legacy Xbox 360 titles, plus pagination.
+    /// </summary>
+    public async Task<List<CachedAchievement>> GetTitleAchievementsBilingualAsync(
+        string xauth, string xuid, string titleId, bool isXbox360, CancellationToken ct = default)
+    {
+        var enTask = FetchSingleLanguageAchievementsAsync(xauth, xuid, titleId, isXbox360, "en-US", ct);
+        var zhTask = TryFetchSingleLanguageAchievementsAsync(xauth, xuid, titleId, isXbox360, "zh-CN", ct);
+
+        await Task.WhenAll((Task)enTask, zhTask);
+
+        var enList = enTask.Result;
+        var zhList = zhTask.Result;
+
+        var zhMap = zhList?.ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase)
+                    ?? new Dictionary<string, RawAchievement>();
+
+        var merged = new List<CachedAchievement>(enList.Count);
+        foreach (var en in enList)
+        {
+            zhMap.TryGetValue(en.Id, out var zh);
+
+            string nameZh = !string.IsNullOrWhiteSpace(zh?.Name) ? zh!.Name : en.Name;
+            string descZh = !string.IsNullOrWhiteSpace(zh?.Description) ? zh!.Description : en.Description;
+            string lockedZh = !string.IsNullOrWhiteSpace(zh?.LockedDescription) ? zh!.LockedDescription : en.LockedDescription;
+
+            bool hasOfficialZh =
+                ContainsCjk(nameZh) ||
+                ContainsCjk(descZh) ||
+                ContainsCjk(lockedZh) ||
+                (!string.Equals(nameZh, en.Name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(nameZh));
+
+            merged.Add(new CachedAchievement
+            {
+                Id = en.Id,
+                NameEn = en.Name,
+                DescriptionEn = en.Description,
+                LockedDescriptionEn = en.LockedDescription,
+                NameZh = nameZh,
+                DescriptionZh = descZh,
+                LockedDescriptionZh = lockedZh,
+                HasOfficialZh = hasOfficialZh,
+                IsMachineTranslatedZh = false,
+                IsUnlocked = en.IsUnlocked,
+                ProgressState = en.ProgressState,
+                TimeUnlockedUtc = en.TimeUnlockedUtc,
+                Gamerscore = en.Gamerscore,
+                IsSecret = en.IsSecret,
+                RarityPercentage = en.RarityPercentage,
+                RarityCategory = en.RarityCategory,
+                IconUrl = en.IconUrl,
+                ProgressCurrent = en.ProgressCurrent,
+                ProgressTarget = en.ProgressTarget
+            });
+        }
+
+        return merged;
+    }
+
+    /// <summary>
+    /// Optional on-demand machine translation (Free Auto / DeepL / OpenAI-Compatible)
+    /// for games that do not provide official Chinese Xbox Live achievement metadata.
+    /// </summary>
+    public async Task<int> MachineTranslateMissingChineseAsync(
+        List<CachedAchievement> achievements,
+        TranslatorConfig? config = null,
+        CancellationToken ct = default)
+    {
+        var targets = achievements
+            .Where(a => !a.HasOfficialZh && !a.IsMachineTranslatedZh)
+            .ToList();
+
+        if (targets.Count == 0) return 0;
+
+        var cfg = config ?? new TranslatorConfig();
+        if (string.Equals(cfg.Provider, "deepl", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(cfg.ApiKey))
+                throw new InvalidOperationException("请先在「设置 → 自动翻译引擎」中填入 DeepL API Key。");
+            return await TranslateViaDeepLAsync(targets, cfg, ct);
+        }
+
+        if (string.Equals(cfg.Provider, "openai_compat", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(cfg.ApiKey))
+                throw new InvalidOperationException("请先在「设置 → 自动翻译引擎」中填入 OpenAI 兼容接口 API Key。");
+            return await TranslateViaOpenAiCompatAsync(targets, cfg, ct);
+        }
+
+        int translatedCount = 0;
+        const int batchSize = 15;
+
+        for (int i = 0; i < targets.Count; i += batchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = targets.Skip(i).Take(batchSize).ToList();
+
+            // Pack name & description lines cleanly using a rare separator
+            var lines = new List<string>(batch.Count * 2);
+            foreach (var a in batch)
+            {
+                lines.Add(CleanSingleLine(a.NameEn));
+                var desc = !string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn;
+                lines.Add(CleanSingleLine(desc));
+            }
+
+            var joined = string.Join("\n", lines);
+            var translated = await TranslateBlockEnToZhAsync(joined, ct);
+            if (string.IsNullOrWhiteSpace(translated))
+            {
+                // Fallback item-by-item via secondary endpoint if batch call failed
+                foreach (var item in batch)
+                {
+                    var n = await TranslateBlockEnToZhAsync(item.NameEn, ct);
+                    var d = await TranslateBlockEnToZhAsync(
+                        !string.IsNullOrWhiteSpace(item.DescriptionEn) ? item.DescriptionEn : item.LockedDescriptionEn, ct);
+                    if (!string.IsNullOrWhiteSpace(n)) item.NameZh = n.Trim();
+                    if (!string.IsNullOrWhiteSpace(d))
+                    {
+                        item.DescriptionZh = d.Trim();
+                        item.LockedDescriptionZh = d.Trim();
+                    }
+                    if (!string.IsNullOrWhiteSpace(n) || !string.IsNullOrWhiteSpace(d))
+                    {
+                        item.IsMachineTranslatedZh = true;
+                        translatedCount++;
+                    }
+                }
+                continue;
+            }
+
+            var outLines = translated.Split('\n');
+            if (outLines.Length >= batch.Count * 2)
+            {
+                for (int j = 0; j < batch.Count; j++)
+                {
+                    var nameZh = outLines[j * 2].Trim();
+                    var descZh = outLines[j * 2 + 1].Trim();
+                    if (!string.IsNullOrWhiteSpace(nameZh)) batch[j].NameZh = nameZh;
+                    if (!string.IsNullOrWhiteSpace(descZh))
+                    {
+                        batch[j].DescriptionZh = descZh;
+                        batch[j].LockedDescriptionZh = descZh;
+                    }
+                    batch[j].IsMachineTranslatedZh = true;
+                    translatedCount++;
+                }
+            }
+            else
+            {
+                // Fallback: translate item-by-item for this batch if line counts diverged
+                foreach (var item in batch)
+                {
+                    var n = await TranslateBlockEnToZhAsync(item.NameEn, ct);
+                    var d = await TranslateBlockEnToZhAsync(
+                        !string.IsNullOrWhiteSpace(item.DescriptionEn) ? item.DescriptionEn : item.LockedDescriptionEn, ct);
+                    if (!string.IsNullOrWhiteSpace(n)) item.NameZh = n.Trim();
+                    if (!string.IsNullOrWhiteSpace(d))
+                    {
+                        item.DescriptionZh = d.Trim();
+                        item.LockedDescriptionZh = d.Trim();
+                    }
+                    item.IsMachineTranslatedZh = true;
+                    translatedCount++;
+                }
+            }
+        }
+
+        return translatedCount;
+    }
+
+    private async Task<int> TranslateViaDeepLAsync(List<CachedAchievement> targets, TranslatorConfig cfg, CancellationToken ct)
+    {
+        bool isFreeKey = cfg.ApiKey.Trim().EndsWith(":fx", StringComparison.OrdinalIgnoreCase);
+        string endpoint = isFreeKey
+            ? "https://api-free.deepl.com/v2/translate"
+            : "https://api.deepl.com/v2/translate";
+        string targetLang = string.IsNullOrWhiteSpace(cfg.TargetLang) || cfg.TargetLang.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+            ? "ZH"
+            : cfg.TargetLang.ToUpperInvariant();
+
+        int translatedCount = 0;
+        const int batchSize = 20;
+
+        for (int i = 0; i < targets.Count; i += batchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = targets.Skip(i).Take(batchSize).ToList();
+            var texts = new List<string>(batch.Count * 2);
+            foreach (var a in batch)
+            {
+                texts.Add(CleanSingleLine(a.NameEn));
+                var desc = !string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn;
+                texts.Add(CleanSingleLine(desc));
+            }
+
+            var bodyObj = new { text = texts, target_lang = targetLang };
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            req.Headers.TryAddWithoutValidation("Authorization", $"DeepL-Auth-Key {cfg.ApiKey.Trim()}");
+            req.Content = new StringContent(JsonSerializer.Serialize(bodyObj), Encoding.UTF8, "application/json");
+
+            using var resp = await _translateHttp.SendAsync(req, ct);
+            var raw = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"DeepL 翻译请求失败 (HTTP {(int)resp.StatusCode})");
+
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.TryGetProperty("translations", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                var outTexts = arr.EnumerateArray().Select(e => GetString(e, "text", "")).ToList();
+                for (int j = 0; j < batch.Count && j * 2 + 1 < outTexts.Count; j++)
+                {
+                    var n = outTexts[j * 2].Trim();
+                    var d = outTexts[j * 2 + 1].Trim();
+                    if (!string.IsNullOrWhiteSpace(n) && n != "-") batch[j].NameZh = n;
+                    if (!string.IsNullOrWhiteSpace(d) && d != "-")
+                    {
+                        batch[j].DescriptionZh = d;
+                        batch[j].LockedDescriptionZh = d;
+                    }
+                    batch[j].IsMachineTranslatedZh = true;
+                    translatedCount++;
+                }
+            }
+        }
+
+        return translatedCount;
+    }
+
+    private async Task<int> TranslateViaOpenAiCompatAsync(List<CachedAchievement> targets, TranslatorConfig cfg, CancellationToken ct)
+    {
+        string baseUrl = string.IsNullOrWhiteSpace(cfg.BaseUrl) ? "https://api.openai.com/v1" : cfg.BaseUrl.TrimEnd('/');
+        string endpoint = baseUrl.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)
+            ? baseUrl
+            : $"{baseUrl}/chat/completions";
+        string model = string.IsNullOrWhiteSpace(cfg.Model) ? "gpt-4o-mini" : cfg.Model.Trim();
+
+        int translatedCount = 0;
+        const int batchSize = 20;
+
+        for (int i = 0; i < targets.Count; i += batchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = targets.Skip(i).Take(batchSize).ToList();
+            var itemsPayload = batch.Select((a, idx) => new
+            {
+                i = idx,
+                n = CleanSingleLine(a.NameEn),
+                d = CleanSingleLine(!string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn)
+            }).ToArray();
+
+            var reqBody = new
+            {
+                model,
+                temperature = 0.2,
+                messages = new object[]
+                {
+                    new
+                    {
+                        role = "system",
+                        content = "Translate Xbox video game achievements into natural Simplified Chinese. Return ONLY a JSON array matching input indices: [{\"i\":0,\"n\":\"中文名\",\"d\":\"中文说明\"}]. Keep game terminology accurate."
+                    },
+                    new
+                    {
+                        role = "user",
+                        content = JsonSerializer.Serialize(itemsPayload)
+                    }
+                }
+            };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {cfg.ApiKey.Trim()}");
+            req.Content = new StringContent(JsonSerializer.Serialize(reqBody), Encoding.UTF8, "application/json");
+
+            using var resp = await _translateHttp.SendAsync(req, ct);
+            var raw = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"OpenAI 兼容接口翻译失败 (HTTP {(int)resp.StatusCode})");
+
+            using var doc = JsonDocument.Parse(raw);
+            string content = "";
+            if (doc.RootElement.TryGetProperty("choices", out var choices) &&
+                choices.ValueKind == JsonValueKind.Array &&
+                choices.GetArrayLength() > 0 &&
+                choices[0].TryGetProperty("message", out var msg))
+            {
+                content = GetString(msg, "content", "");
+            }
+
+            var jsonMatch = Regex.Match(content, @"\[[\s\S]*\]");
+            if (!jsonMatch.Success) continue;
+
+            using var arrDoc = JsonDocument.Parse(jsonMatch.Value);
+            if (arrDoc.RootElement.ValueKind != JsonValueKind.Array) continue;
+
+            foreach (var item in arrDoc.RootElement.EnumerateArray())
+            {
+                int idx = GetInt(item, "i", -1);
+                if (idx < 0 || idx >= batch.Count) continue;
+                var n = GetString(item, "n", "").Trim();
+                var d = GetString(item, "d", "").Trim();
+                if (!string.IsNullOrWhiteSpace(n) && n != "-") batch[idx].NameZh = n;
+                if (!string.IsNullOrWhiteSpace(d) && d != "-")
+                {
+                    batch[idx].DescriptionZh = d;
+                    batch[idx].LockedDescriptionZh = d;
+                }
+                batch[idx].IsMachineTranslatedZh = true;
+                translatedCount++;
+            }
+        }
+
+        return translatedCount;
+    }
+
+    private async Task<string?> TranslateBlockEnToZhAsync(string text, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        try
+        {
+            var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=" +
+                      Uri.EscapeDataString(text);
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
+            using var resp = await _translateHttp.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            var json = await resp.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
+                return null;
+
+            var sb = new StringBuilder();
+            var segments = doc.RootElement[0];
+            if (segments.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var seg in segments.EnumerateArray())
+                {
+                    if (seg.ValueKind == JsonValueKind.Array && seg.GetArrayLength() > 0)
+                    {
+                        sb.Append(seg[0].GetString());
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+        catch
+        {
+            // Fallback to MyMemory free API for shorter strings if Google GTX fails
+            if (text.Length <= 480)
+            {
+                try
+                {
+                    var fbUrl = "https://api.mymemory.translated.net/get?langpair=en|zh-CN&q=" + Uri.EscapeDataString(text);
+                    using var fbResp = await _translateHttp.GetAsync(fbUrl, ct);
+                    if (fbResp.IsSuccessStatusCode)
+                    {
+                        var fbJson = await fbResp.Content.ReadAsStringAsync(ct);
+                        using var fbDoc = JsonDocument.Parse(fbJson);
+                        if (fbDoc.RootElement.TryGetProperty("responseData", out var rd) &&
+                            rd.TryGetProperty("translatedText", out var tt))
+                        {
+                            return tt.GetString();
+                        }
+                    }
+                }
+                catch { }
+            }
+            return null;
+        }
+    }
+
+    private static string CleanSingleLine(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "-";
+        return Regex.Replace(s, @"\s+", " ").Trim();
+    }
+
+    private async Task<List<RawAchievement>?> TryFetchSingleLanguageAchievementsAsync(
+        string xauth, string xuid, string titleId, bool isXbox360, string acceptLanguage, CancellationToken ct)
+    {
+        try
+        {
+            return await FetchSingleLanguageAchievementsAsync(xauth, xuid, titleId, isXbox360, acceptLanguage, ct);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<List<RawAchievement>> FetchSingleLanguageAchievementsAsync(
+        string xauth, string xuid, string titleId, bool isXbox360, string acceptLanguage, CancellationToken ct)
+    {
+        if (isXbox360)
+        {
+            var list360 = await Fetch360AchievementsAsync(xauth, xuid, titleId, acceptLanguage, ct);
+            if (list360.Count > 0)
+                return list360;
+            // Some titles tagged as 360/Mobile actually use OneCore schema; fallback smoothly.
+        }
+
+        return await FetchOneCoreAchievementsAsync(xauth, xuid, titleId, acceptLanguage, ct);
+    }
+
+    private async Task<List<RawAchievement>> FetchOneCoreAchievementsAsync(
+        string xauth, string xuid, string titleId, string acceptLanguage, CancellationToken ct)
+    {
+        var results = new List<RawAchievement>();
+        string? continuationToken = null;
+        int pageGuard = 0;
+
+        do
+        {
+            pageGuard++;
+            var url = $"https://achievements.xboxlive.com/users/xuid({xuid})/achievements?titleId={Uri.EscapeDataString(titleId)}&maxItems=1000";
+            if (!string.IsNullOrWhiteSpace(continuationToken))
+                url += "&continuationToken=" + Uri.EscapeDataString(continuationToken);
+
+            using var doc = await GetJsonAsync(url, xauth, contractVersion: "4", acceptLanguage: acceptLanguage, ct);
+
+            if (doc.RootElement.TryGetProperty("achievements", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var a in arr.EnumerateArray())
+                {
+                    var id = GetString(a, "id", "");
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+
+                    var progressState = GetString(a, "progressState", "NotStarted");
+                    bool isUnlocked = string.Equals(progressState, "Achieved", StringComparison.OrdinalIgnoreCase);
+
+                    DateTimeOffset? timeUnlocked = null;
+                    string? progCur = null;
+                    string? progTarget = null;
+
+                    if (a.TryGetProperty("progression", out var prog) && prog.ValueKind == JsonValueKind.Object)
+                    {
+                        var ts = GetString(prog, "timeUnlocked", "");
+                        if (DateTimeOffset.TryParse(ts, out var parsed) && parsed.Year > 1900)
+                        {
+                            timeUnlocked = parsed;
+                        }
+
+                        if (prog.TryGetProperty("requirements", out var reqs) &&
+                            reqs.ValueKind == JsonValueKind.Array &&
+                            reqs.GetArrayLength() > 0)
+                        {
+                            var r = reqs[0];
+                            var cur = GetString(r, "current", "");
+                            var tgt = GetString(r, "target", "");
+                            if (!string.IsNullOrWhiteSpace(tgt) && tgt != "0" && tgt != "1" && tgt != "100")
+                            {
+                                progCur = string.IsNullOrWhiteSpace(cur) ? "0" : cur;
+                                progTarget = tgt;
+                            }
+                            else if (!string.IsNullOrWhiteSpace(cur) && !string.IsNullOrWhiteSpace(tgt) &&
+                                     double.TryParse(cur, CultureInfo.InvariantCulture, out var cv) &&
+                                     double.TryParse(tgt, CultureInfo.InvariantCulture, out var tv) &&
+                                     cv > 0 && tv > 1 && cv < tv)
+                            {
+                                progCur = cur;
+                                progTarget = tgt;
+                            }
+                        }
+                    }
+
+                    int gs = 0;
+                    if (a.TryGetProperty("rewards", out var rewards) && rewards.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var rew in rewards.EnumerateArray())
+                        {
+                            if (string.Equals(GetString(rew, "type", ""), "Gamerscore", StringComparison.OrdinalIgnoreCase))
+                            {
+                                gs = ParseInt(GetString(rew, "value", "0"));
+                                break;
+                            }
+                        }
+                    }
+
+                    double rarityPct = 0;
+                    string rarityCat = "";
+                    if (a.TryGetProperty("rarity", out var rarity) && rarity.ValueKind == JsonValueKind.Object)
+                    {
+                        rarityPct = GetDouble(rarity, "currentPercentage");
+                        rarityCat = GetString(rarity, "currentCategory", "");
+                    }
+
+                    string iconUrl = "";
+                    if (a.TryGetProperty("mediaAssets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var asset in assets.EnumerateArray())
+                        {
+                            var u = GetString(asset, "url", "");
+                            if (!string.IsNullOrWhiteSpace(u))
+                            {
+                                iconUrl = u;
+                                if (string.Equals(GetString(asset, "type", ""), "Icon", StringComparison.OrdinalIgnoreCase))
+                                    break;
+                            }
+                        }
+                    }
+                    if (iconUrl.Contains("store-images.s-microsoft.com", StringComparison.OrdinalIgnoreCase) &&
+                        !iconUrl.Contains('?'))
+                    {
+                        iconUrl += "?w=128&h=128&format=jpg";
+                    }
+
+                    results.Add(new RawAchievement
+                    {
+                        Id = id,
+                        Name = GetString(a, "name", "Unnamed Achievement"),
+                        Description = GetString(a, "description", ""),
+                        LockedDescription = GetString(a, "lockedDescription", ""),
+                        IsUnlocked = isUnlocked,
+                        ProgressState = progressState,
+                        TimeUnlockedUtc = timeUnlocked,
+                        Gamerscore = gs,
+                        IsSecret = GetBool(a, "isSecret"),
+                        RarityPercentage = rarityPct,
+                        RarityCategory = rarityCat,
+                        IconUrl = iconUrl,
+                        ProgressCurrent = progCur,
+                        ProgressTarget = progTarget
+                    });
+                }
+            }
+
+            continuationToken = null;
+            if (doc.RootElement.TryGetProperty("pagingInfo", out var paging) && paging.ValueKind == JsonValueKind.Object)
+            {
+                continuationToken = GetString(paging, "continuationToken", "");
+            }
+        }
+        while (!string.IsNullOrWhiteSpace(continuationToken) && pageGuard < 10);
+
+        return results;
+    }
+
+    private async Task<List<RawAchievement>> Fetch360AchievementsAsync(
+        string xauth, string xuid, string titleId, string acceptLanguage, CancellationToken ct)
+    {
+        var results = new List<RawAchievement>();
+        var url = $"https://achievements.xboxlive.com/users/xuid({xuid})/titleachievements?titleId={Uri.EscapeDataString(titleId)}&maxItems=1000";
+
+        using var doc = await TryGetJsonAsync(url, xauth, contractVersion: "3", acceptLanguage: acceptLanguage, ct)
+                        ?? await TryGetJsonAsync(url, xauth, contractVersion: "1", acceptLanguage: acceptLanguage, ct);
+
+        if (doc == null || !doc.RootElement.TryGetProperty("achievements", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return results;
+
+        // Also fetch unlocked 360 achievements list to guarantee unlock timestamps/flags are accurate
+        var unlockedMap = new Dictionary<string, DateTimeOffset?>(StringComparer.OrdinalIgnoreCase);
+        var unlockedUrl = $"https://achievements.xboxlive.com/users/xuid({xuid})/achievements?titleId={Uri.EscapeDataString(titleId)}&maxItems=1000";
+        using var unlockedDoc = await TryGetJsonAsync(unlockedUrl, xauth, contractVersion: "1", acceptLanguage: acceptLanguage, ct);
+        if (unlockedDoc != null &&
+            unlockedDoc.RootElement.TryGetProperty("achievements", out var uArr) &&
+            uArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var ua in uArr.EnumerateArray())
+            {
+                var uid = GetString(ua, "id", "");
+                if (string.IsNullOrWhiteSpace(uid)) continue;
+                var ts = GetString(ua, "timeUnlocked", "");
+                DateTimeOffset? parsedTs = DateTimeOffset.TryParse(ts, out var d) && d.Year > 1900 ? d : null;
+                bool isU = GetBool(ua, "unlocked") || parsedTs.HasValue;
+                if (isU) unlockedMap[uid] = parsedTs;
+            }
+        }
+
+        foreach (var a in arr.EnumerateArray())
+        {
+            var id = GetString(a, "id", "");
+            if (string.IsNullOrWhiteSpace(id)) continue;
+
+            var ts = GetString(a, "timeUnlocked", "");
+            DateTimeOffset? timeUnlocked = DateTimeOffset.TryParse(ts, out var d) && d.Year > 1900 ? d : null;
+            bool isUnlocked = GetBool(a, "unlocked") || timeUnlocked.HasValue;
+
+            if (!isUnlocked && unlockedMap.TryGetValue(id, out var mapTs))
+            {
+                isUnlocked = true;
+                timeUnlocked ??= mapTs;
+            }
+
+            double rarityPct = 0;
+            string rarityCat = "";
+            if (a.TryGetProperty("rarity", out var rarity) && rarity.ValueKind == JsonValueKind.Object)
+            {
+                rarityPct = GetDouble(rarity, "currentPercentage");
+                rarityCat = GetString(rarity, "currentCategory", "");
+            }
+
+            results.Add(new RawAchievement
+            {
+                Id = id,
+                Name = GetString(a, "name", "Unnamed Achievement"),
+                Description = GetString(a, "description", ""),
+                LockedDescription = GetString(a, "lockedDescription", ""),
+                IsUnlocked = isUnlocked,
+                ProgressState = isUnlocked ? "Achieved" : "NotStarted",
+                TimeUnlockedUtc = timeUnlocked,
+                Gamerscore = GetInt(a, "gamerscore"),
+                IsSecret = GetBool(a, "isSecret"),
+                RarityPercentage = rarityPct,
+                RarityCategory = rarityCat,
+                IconUrl = ""
+            });
+        }
+
+        return results;
+    }
+
+    private async Task<JsonDocument?> TryGetJsonAsync(
+        string url, string xauth, string contractVersion, string acceptLanguage, CancellationToken ct)
+    {
+        try
+        {
+            return await GetJsonAsync(url, xauth, contractVersion, acceptLanguage, ct);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<JsonDocument> GetJsonAsync(
+        string url, string xauth, string contractVersion, string acceptLanguage, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("Authorization", xauth);
+        req.Headers.Add("x-xbl-contract-version", contractVersion);
+        req.Headers.Add("Accept", "application/json");
+        req.Headers.Add("Accept-Language", acceptLanguage);
+
+        using var resp = await _http.SendAsync(req, ct);
+        if (resp.StatusCode == HttpStatusCode.Unauthorized)
+            throw new XboxUnauthorizedException("Xbox Live 登录已过期 (HTTP 401)。");
+
+        var content = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new HttpRequestException($"Xbox API 请求失败 ({(int)resp.StatusCode}): {url}", null, resp.StatusCode);
+
+        return JsonDocument.Parse(content);
+    }
+
+    private static bool ContainsCjk(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        foreach (char c in text)
+        {
+            if (c >= 0x4E00 && c <= 0x9FFF) return true;
+        }
+        return false;
+    }
+
+    private static string GetString(JsonElement el, string prop, string fallback)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return fallback;
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString() ?? fallback,
+            JsonValueKind.Number => v.GetRawText(),
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
+            _ => fallback
+        };
+    }
+
+    private static int GetInt(JsonElement el, string prop, int fallback = 0)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i)) return i;
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out int si)) return si;
+        return fallback;
+    }
+
+    private static double GetDouble(JsonElement el, string prop, double fallback = 0)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d)) return d;
+        if (v.ValueKind == JsonValueKind.String && double.TryParse(v.GetString(), CultureInfo.InvariantCulture, out double sd)) return sd;
+        return fallback;
+    }
+
+    private static bool GetBool(JsonElement el, string prop, bool fallback = false)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.True) return true;
+        if (v.ValueKind == JsonValueKind.False) return false;
+        return fallback;
+    }
+
+    private static int ParseInt(string raw)
+    {
+        return int.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out int v) ? v : 0;
+    }
+}
+
+public sealed class XboxUnauthorizedException : Exception
+{
+    public XboxUnauthorizedException(string message) : base(message) { }
+}
+
+public sealed class TitleHubRecord
+{
+    public string TitleId { get; set; } = "";
+    public string Pfn { get; set; } = "";
+    public string ServiceConfigId { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameZh { get; set; } = "";
+    public string DisplayImage { get; set; } = "";
+    public List<string> Devices { get; set; } = new();
+    public string MediaItemType { get; set; } = "";
+    public bool IsXbox360 { get; set; }
+    public DateTimeOffset LastTimePlayedUtc { get; set; }
+    public int CurrentAchievements { get; set; }
+    public int TotalAchievements { get; set; }
+    public int CurrentGamerscore { get; set; }
+    public int TotalGamerscore { get; set; }
+    public double ProgressPercentage { get; set; }
+}
+
+public sealed class OwnedStoreSyncBatch
+{
+    public int TotalCollectionGameItems { get; set; }
+    public Dictionary<string, int> AccountOwnedCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, (List<string> Owners, DateTimeOffset Acquired)> OwnershipByProductId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<OwnedStoreGameRecord> Records { get; set; } = new();
+    public List<string> ProcessedProductIds { get; set; } = new();
+}
+
+public sealed class OwnedStoreGameRecord
+{
+    public string StoreProductId { get; set; } = "";
+    public string TitleId { get; set; } = "";
+    public string Pfn { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameZh { get; set; } = "";
+    public string DisplayImage { get; set; } = "";
+    public List<string> Devices { get; set; } = new();
+    public bool IsPlayAnywhere { get; set; }
+    public bool IsGamesWithGold { get; set; }
+    public DateTimeOffset AcquiredDateUtc { get; set; } = DateTimeOffset.MinValue;
+    public List<string> OwnedByAccounts { get; set; } = new();
+    public int TotalGamerscore { get; set; }
+    public int TotalAchievements { get; set; }
+}
+
+internal sealed class CatalogParsedProduct
+{
+    public string ProductId { get; set; } = "";
+    public string ProductKind { get; set; } = "";
+    public string XboxTitleId { get; set; } = "";
+    public string Pfn { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameZh { get; set; } = "";
+    public string DisplayImage { get; set; } = "";
+    public bool IsDemo { get; set; }
+    public bool IsPlayAnywhere { get; set; }
+    public bool HasPackages { get; set; }
+    public List<string> Devices { get; set; } = new();
+    public List<string> BundledIds { get; set; } = new();
+}
+
+internal sealed class RawAchievement
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string LockedDescription { get; set; } = "";
+    public bool IsUnlocked { get; set; }
+    public string ProgressState { get; set; } = "NotStarted";
+    public DateTimeOffset? TimeUnlockedUtc { get; set; }
+    public int Gamerscore { get; set; }
+    public bool IsSecret { get; set; }
+    public double RarityPercentage { get; set; }
+    public string RarityCategory { get; set; } = "";
+    public string IconUrl { get; set; } = "";
+    public string? ProgressCurrent { get; set; }
+    public string? ProgressTarget { get; set; }
+}

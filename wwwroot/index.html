@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xbox 成就猎人</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <nav id="mainNavTabs" class="nav-tabs">
+          <button class="nav-tab active" data-nav="tracker"><span data-i18n="nav.tracker">🏆 成就追踪</span></button>
+          <button class="nav-tab" data-nav="local"><span data-i18n="nav.local">💿 本地游戏库</span> <span id="navLocalCount" class="nav-badge">0</span></button>
+          <button class="nav-tab" data-nav="stats"><span data-i18n="nav.stats">📊 统计面板</span></button>
+        </nav>
+
+        <div id="profilePill" class="profile-pill hidden">
+          <img id="profileAvatar" class="profile-avatar" src="app-icon.png" alt="" referrerpolicy="no-referrer" />
+          <div class="profile-meta">
+            <div class="profile-row">
+              <span id="profileGamertag" class="profile-name">--</span>
+              <span class="gs-chip"><span class="g-dot">G</span><span id="profileGamerscore">0</span></span>
+            </div>
+            <div class="profile-stats-mini">
+              <span id="statCompleted">0 全成就</span>
+              <span class="sep">·</span>
+              <span id="statIncomplete">0 进行中</span>
+              <span class="sep">·</span>
+              <span id="statCompletionRate">均完成率 0%</span>
+              <span id="statTotalHoursWrap" class="hidden"><span class="sep">·</span> <span id="statTotalHours"></span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="syncStatusText" class="sync-meta"></span>
+        <button id="themeToggleBtn" class="btn btn-ghost" data-i18n-title="theme.toggleTitle" title="切换白天 / 黑夜主题">
+          <span id="themeToggleIcon">☀️</span>
+          <span id="themeToggleLabel">白天</span>
+        </button>
+        <button id="syncBtn" class="btn btn-primary hidden" data-i18n-title="topbar.syncTitle" title="快速从 Xbox Live 同步最新游戏与成就进度">
+          <span class="btn-icon" id="syncBtnIcon">⚡</span>
+          <span id="syncBtnLabel" data-i18n="topbar.sync">快速同步</span>
+        </button>
+        <button id="settingsBtn" class="btn btn-ghost hidden" data-i18n-title="topbar.settingsTitle" title="设置、语言切换与缓存管理">
+          <span data-i18n="topbar.settings">⚙️ 设置</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Login View -->
+    <main id="loginView" class="login-view hidden">
+      <div class="login-card">
+        <img src="app-icon.png" alt="Xbox Achievement Hunter" class="login-logo" />
+        <h1 data-i18n="login.welcome">欢迎使用 Xbox 成就猎人</h1>
+        <p class="login-desc" data-i18n="login.desc">
+          专为 Xbox 成就党打造：一眼看清最近游玩是否全成就、自动追踪新增 DLC 成就、本地缓存秒开，点开成就默认英文查攻略、一键秒切中文！
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <span class="fi-icon">⚡</span>
+            <div>
+              <strong data-i18n="login.f1Title">极速读取 + 本地缓存</strong>
+              <p data-i18n="login.f1Desc">只同步最新变化，打开软件秒看游戏库</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="fi-icon">🚨</span>
+            <div>
+              <strong data-i18n="login.f2Title">新增成就防漏提醒</strong>
+              <p data-i18n="login.f2Desc">曾经全成就的游戏更新 DLC 后自动标红预警</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="fi-icon">🌐</span>
+            <div>
+              <strong data-i18n="login.f3Title">默认英文 · 一键切中文</strong>
+              <p data-i18n="login.f3Desc">英文直达 TA/Google 查攻略，中文快速理解</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="fi-icon">🔒</span>
+            <div>
+              <strong data-i18n="login.f4Title">官方安全 OAuth 登录</strong>
+              <p data-i18n="login.f4Desc">Windows DPAPI 本机加密保存，无需管理员权限</p>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <button id="loginPrimaryBtn" class="btn btn-primary btn-lg">
+            <span data-i18n="login.primaryBtn">🎮 使用 Windows / Xbox 账号一键登录</span>
+          </button>
+          <button id="loginSwitchAccountBtn" class="btn btn-ghost btn-lg">
+            <span data-i18n="login.switchBtn">切换其他账号</span>
+          </button>
+        </div>
+
+        <div id="loginLocalHint" class="login-local-hint hidden">
+          <span id="loginLocalHintText">检测到本机已安装 Xbox 游戏</span>
+          <button id="loginOpenLocalBtn" class="btn btn-sm btn-secondary" data-i18n="login.openLocalBtn">💿 先看本地游戏库</button>
+        </div>
+
+        <div id="loginErrorBox" class="error-box hidden"></div>
+
+        <details class="manual-token-box">
+          <summary data-i18n="login.advancedSummary">高级选项：手动粘贴 XBL3.0 Token 登录</summary>
+          <div class="manual-token-inner">
+            <p data-i18n="login.advancedDesc">如果你已有其他工具抓取的 XBL3.0 x=... 令牌，也可以直接粘贴于此登录：</p>
+            <textarea id="manualTokenInput" rows="3" placeholder="XBL3.0 x=1234567890;eyJ..."></textarea>
+            <button id="manualTokenBtn" class="btn btn-secondary" data-i18n="login.manualBtn">使用此 Token 登录</button>
+          </div>
+        </details>
+      </div>
+    </main>
+
+    <!-- Main Library Dashboard -->
+    <main id="libraryView" class="library-view hidden">
+      <!-- Lost 100% / New DLC Alert Banner -->
+      <section id="lostCompletionBanner" class="alert-banner hidden">
+        <div class="alert-banner-left">
+          <span class="alert-icon">🚨</span>
+          <div>
+            <strong id="lostBannerTitle">发现曾全成就的游戏新增了成就！</strong>
+            <p id="lostBannerSub">这些游戏已掉出 100% 全成就状态，点击立即筛选查漏补缺。</p>
+          </div>
+        </div>
+        <button id="jumpLostFilterBtn" class="btn btn-danger-soft" data-i18n="banner.lostJumpBtn">立即查看</button>
+      </section>
+
+      <!-- Optional Microsoft Store Owned Library Auth Banner -->
+      <section id="storeAuthBanner" class="store-hint-banner hidden">
+        <div class="alert-banner-left">
+          <span class="alert-icon">🛍️</span>
+          <div>
+            <strong data-i18n="banner.storeTitle">想读取「已买断但从未启动过」的微软商店游戏库存？</strong>
+            <p id="storeAuthBannerDesc" data-i18n="banner.storeDesc">Xbox 游玩历史接口仅返回启动过的游戏；点击右侧完成一次微软商店只读授权，即可拉取全部已拥有未玩游戏（自动加密保存）。</p>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <button id="bannerStoreAuthBtn" class="btn btn-accent-soft btn-sm" data-i18n="banner.storeBtn">🛍️ 授权同步已拥有库存</button>
+          <button id="dismissStoreBannerBtn" class="btn btn-ghost btn-sm" title="暂时隐藏">✕</button>
+        </div>
+      </section>
+
+      <!-- Recently Played Spotlight -->
+      <section id="recentSection" class="recent-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2 data-i18n="recent.title">🕒 最近游玩 · 全成就速览</h2>
+            <span class="section-hint" data-i18n="recent.hint">一眼确认最新玩的几款游戏是否已全成就</span>
+          </div>
+          <div class="section-actions">
+            <button id="hydrateRecentBtn" class="btn btn-sm btn-ghost" data-i18n="recent.hydrateBtn" data-i18n-title="recent.hydrateTitle" title="批量拉取前 12 款最近游戏的精确成就总数与双语详情">
+              📥 预缓存最近 12 款详情
+            </button>
+            <button id="toggleRecentBtn" class="btn btn-sm btn-ghost">收起</button>
+          </div>
+        </div>
+        <div id="recentGrid" class="recent-grid"></div>
+      </section>
+
+      <!-- Library Filters & Search -->
+      <section class="toolbar-card">
+        <div class="filter-pills" id="libraryFilterPills">
+          <button class="pill active" data-filter="all"><span data-i18n="filter.all">全部游戏</span> <span class="pill-count" data-count="all">0</span></button>
+          <button class="pill" data-filter="incomplete" data-i18n-title="filter.inProgressTitle" title="仅显示已解锁至少 1 个成就且尚未 100% 全成就的游戏"><span data-i18n="filter.inProgress">🎯 进行中</span> <span class="pill-count" data-count="incomplete">0</span></button>
+          <button class="pill" data-filter="completed"><span data-i18n="filter.completed">🏆 已全成就</span> <span class="pill-count" data-count="completed">0</span></button>
+          <button class="pill" data-filter="unplayedOwned" data-i18n-title="filter.unplayedOwnedTitle"><span data-i18n="filter.unplayedOwned">🛍️ 已拥有未玩</span> <span class="pill-count" data-count="unplayedOwned">0</span></button>
+          <button class="pill pill-alert" data-filter="newdlc"><span data-i18n="filter.newdlc">🚨 新增成就/DLC</span> <span class="pill-count" data-count="newdlc">0</span></button>
+          <button class="pill" data-filter="almost"><span data-i18n="filter.almost">🔥 差一点全成就 (≥75%)</span> <span class="pill-count" data-count="almost">0</span></button>
+          <button class="pill" data-filter="watchlist"><span data-i18n="filter.watchlist">⭐ 重点监控</span> <span class="pill-count" data-count="watchlist">0</span></button>
+          <button class="pill" data-filter="installed"><span data-i18n="filter.installed">💿 本地已安装</span> <span class="pill-count" data-count="installed">0</span></button>
+          <button class="pill" data-filter="ignored" data-i18n-title="filter.ignoredTitle" title="查看被你忽略/隐藏的游戏"><span data-i18n="filter.ignored">🚫 已忽略</span> <span class="pill-count" data-count="ignored">0</span></button>
+        </div>
+
+        <div class="toolbar-controls">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input id="gameSearchInput" type="text" data-i18n-placeholder="search.libraryPlaceholder" placeholder="搜索游戏名称（支持中文 / 英文 / TitleID）..." autocomplete="off" />
+            <button id="clearGameSearchBtn" class="clear-btn hidden" data-i18n-title="search.clearTitle" title="清除搜索">✕</button>
+          </div>
+
+          <select id="platformFilter" class="select-input">
+            <option value="all" data-i18n="platform.all">全部平台</option>
+            <option value="xbox">Xbox Series / One</option>
+            <option value="pc">PC</option>
+            <option value="xbox360">Xbox 360</option>
+            <option value="win32">Win32</option>
+          </select>
+
+          <select id="ownerFilter" class="select-input hidden" title="按微软商店购入账号筛选">
+            <option value="all" data-i18n="owner.all">全部商店来源</option>
+          </select>
+
+          <select id="gameSortSelect" class="select-input">
+            <option value="recent" data-i18n="sort.recent">排序：最近游玩</option>
+            <option value="acquiredDesc" data-i18n="sort.acquiredDesc">排序：购入时间 新 → 旧</option>
+            <option value="acquiredAsc" data-i18n="sort.acquiredAsc">排序：购入时间 旧 → 新</option>
+            <option value="playtimeDesc" data-i18n="sort.playtimeDesc">排序：游玩时长高 → 低</option>
+            <option value="playtimeAsc" data-i18n="sort.playtimeAsc">排序：游玩时长低 → 高</option>
+            <option value="progressDesc" data-i18n="sort.progressDesc">排序：完成度高 → 低</option>
+            <option value="progressAsc" data-i18n="sort.progressAsc">排序：完成度低 → 高</option>
+            <option value="remainingAsc" data-i18n="sort.remainingAsc">排序：剩余点数最少</option>
+            <option value="nameAsc" data-i18n="sort.nameAsc">排序：名称 A-Z</option>
+          </select>
+
+          <label class="checkbox-pill" data-i18n-title="library.hideZeroGTitle" title="隐藏没有成就（总点数为 0G）的应用或试玩版">
+            <input type="checkbox" id="hideZeroGCheckbox" checked />
+            <span data-i18n="library.hideZeroG">隐藏无成就项目</span>
+          </label>
+
+          <div class="view-switch" role="group">
+            <button id="viewGridBtn" class="icon-toggle active" data-i18n-title="library.viewGridTitle" title="卡片网格视图">▦</button>
+            <button id="viewListBtn" class="icon-toggle" data-i18n-title="library.viewListTitle" title="紧凑列表视图">☰</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Games Count Summary -->
+      <div class="list-meta-bar">
+        <span id="libraryResultInfo">共 0 款游戏</span>
+        <span class="meta-tip" data-i18n="library.metaTip">提示：点击查看成就明细；右键游戏卡片可快捷启动、监控、忽略或卸载</span>
+      </div>
+
+      <!-- Games Container -->
+      <section id="gamesContainer" class="games-grid"></section>
+      <div id="libraryScrollSentinel" class="scroll-sentinel hidden"></div>
+      <div id="gamesEmptyState" class="empty-state hidden">
+        <div class="empty-icon">🎮</div>
+        <h3 data-i18n="library.emptyTitle">当前筛选条件下没有游戏</h3>
+        <p data-i18n="library.emptyDesc">试试切换筛选条件或点击右上角「快速同步」拉取最新数据。</p>
+      </div>
+    </main>
+
+    <!-- Local Installed Xbox Games Library View -->
+    <main id="localGamesView" class="library-view hidden">
+      <section class="local-hero-bar">
+        <div>
+          <h2 data-i18n="local.title">💿 本地已安装 Xbox 游戏库</h2>
+          <p id="localSummarySub" class="section-hint">自动扫描本机已安装的 Xbox / Game Pass 游戏，可直接启动并核对全成就状态</p>
+        </div>
+        <div class="local-hero-actions">
+          <button id="localSignInPromptBtn" class="btn btn-accent-soft hidden" data-i18n="local.signInPrompt">🎮 登录账号以显示成就进度</button>
+          <button id="rescanLocalBtn" class="btn btn-secondary" data-i18n="local.rescanBtn">🔄 重新扫描本地游戏</button>
+        </div>
+      </section>
+
+      <section class="toolbar-card">
+        <div class="filter-pills" id="localFilterPills">
+          <button class="pill active" data-local-filter="all"><span data-i18n="local.filterAll">全部已安装</span> <span class="pill-count" data-local-count="all">0</span></button>
+          <button class="pill" data-local-filter="incomplete"><span data-i18n="local.filterInProgress">🎯 进行中</span> <span class="pill-count" data-local-count="incomplete">0</span></button>
+          <button class="pill" data-local-filter="completed"><span data-i18n="local.filterCompleted">🏆 已全成就·可卸载</span> <span class="pill-count" data-local-count="completed">0</span></button>
+          <button class="pill" data-local-filter="unstarted"><span data-i18n="local.filterUnstarted">🆕 尚未开始</span> <span class="pill-count" data-local-count="unstarted">0</span></button>
+        </div>
+
+        <div class="toolbar-controls">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input id="localSearchInput" type="text" data-i18n-placeholder="local.searchPlaceholder" placeholder="搜索本地已安装游戏（支持中文 / 英文 / 盘符）..." autocomplete="off" />
+            <button id="clearLocalSearchBtn" class="clear-btn hidden" data-i18n-title="search.clearTitle" title="清除搜索">✕</button>
+          </div>
+
+          <select id="localSortSelect" class="select-input">
+            <option value="recent" data-i18n="sort.recent">排序：最近游玩</option>
+            <option value="playtimeDesc" data-i18n="sort.playtimeDesc">排序：游玩时长高 → 低</option>
+            <option value="sizeDesc" data-i18n="sort.sizeDesc">排序：占用空间大 → 小</option>
+            <option value="incompleteFirst" data-i18n="sort.inProgressFirst">排序：进行中优先</option>
+            <option value="progressDesc" data-i18n="sort.progressDesc">排序：完成度高 → 低</option>
+            <option value="nameAsc" data-i18n="sort.nameAsc">排序：名称 A-Z</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="localGamesGrid" class="local-games-grid"></section>
+      <div id="localEmptyState" class="empty-state hidden">
+        <div class="empty-icon">💿</div>
+        <h3 id="localEmptyTitle" data-i18n="local.emptyTitle">未检测到符合条件的本地 Xbox 游戏</h3>
+        <p id="localEmptyDesc" data-i18n="local.emptyDesc">确认游戏已通过 Xbox / Microsoft Store 安装在本机，或点击右上角「重新扫描本地游戏」。</p>
+      </div>
+    </main>
+
+    <!-- Statistics & Unlock Timeline View -->
+    <main id="statsView" class="library-view hidden">
+      <section class="local-hero-bar">
+        <div>
+          <h2 data-i18n="stats.title">📊 成就统计与解锁时间线</h2>
+          <p class="section-hint" data-i18n="stats.subtitle">基于本地缓存聚合你的全成就进度、总 Gamerscore、近 12 个月解锁趋势与最稀有成就展柜</p>
+        </div>
+        <div class="local-hero-actions">
+          <button id="exportMdBtn" class="btn btn-secondary btn-sm" data-i18n="stats.exportMd">📝 导出 Markdown</button>
+          <button id="exportCsvBtn" class="btn btn-secondary btn-sm" data-i18n="stats.exportCsv">📑 导出 CSV</button>
+          <button id="refreshStatsBtn" class="btn btn-primary btn-sm" data-i18n="stats.refreshBtn">🔄 刷新统计</button>
+        </div>
+      </section>
+
+      <section id="statsKpiGrid" class="stats-kpi-grid"></section>
+
+      <section class="stats-panel">
+        <div class="section-header" style="margin-bottom:10px;">
+          <div class="section-title-group">
+            <h2 data-i18n="stats.monthlyTitle">📅 近 12 个月成就解锁趋势</h2>
+            <span class="section-hint" data-i18n="stats.monthlyHint">统计来自已缓存成就明细的游戏</span>
+          </div>
+        </div>
+        <div id="statsMonthlyChart" class="monthly-chart"></div>
+      </section>
+
+      <section class="stats-two-col">
+        <div class="stats-panel">
+          <div class="section-header" style="margin-bottom:12px;">
+            <h2 data-i18n="stats.timelineTitle">🕒 最近解锁成就时间线</h2>
+          </div>
+          <div id="statsTimelineList" class="timeline-list"></div>
+        </div>
+
+        <div class="stats-panel">
+          <div class="section-header" style="margin-bottom:12px;">
+            <h2 data-i18n="stats.rarestTitle">💎 最稀有已解锁成就展柜</h2>
+          </div>
+          <div id="statsRarestList" class="timeline-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Game Detail & Achievements View -->
+    <main id="detailView" class="detail-view hidden">
+      <div class="detail-nav-bar">
+        <button id="backToLibraryBtn" class="btn btn-ghost" data-i18n="detail.backBtn">← 返回游戏库 (Esc)</button>
+        <div class="detail-nav-actions">
+          <button id="detailLaunchBtn" class="btn btn-primary hidden" data-i18n="detail.launchBtn">▶ 启动游戏</button>
+          <button id="detailUninstallBtn" class="btn btn-danger-soft hidden" data-i18n="detail.uninstallBtn">🗑️ 卸载</button>
+          <button id="detailStoreBtn" class="btn btn-ghost hidden" data-i18n="detail.storeBtn">🛒 微软商店</button>
+          <button id="detailWatchlistBtn" class="btn btn-ghost">☆ 重点监控</button>
+          <button id="detailIgnoreBtn" class="btn btn-ghost">🚫 忽略</button>
+          <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾全成就</button>
+          <button id="detailRefreshBtn" class="btn btn-secondary" data-i18n="detail.refreshBtn">🔄 刷新该游戏成就</button>
+        </div>
+      </div>
+
+      <!-- Hero Banner -->
+      <section class="detail-hero">
+        <img id="detailCover" class="detail-cover" src="" alt="" referrerpolicy="no-referrer" />
+        <div class="detail-hero-info">
+          <div class="detail-title-row">
+            <h1 id="detailTitlePrimary">--</h1>
+            <span id="detailStatusBadge" class="status-badge"></span>
+          </div>
+          <p id="detailTitleSecondary" class="detail-subtitle"></p>
+          <div id="detailMetaTags" class="detail-tags"></div>
+
+          <div class="detail-progress-block">
+            <div class="detail-progress-nums">
+              <span><strong id="detailAchCount">0 / 0</strong> <span data-i18n="detail.achLabel">成就</span></span>
+              <span><strong id="detailGsCount">0 / 0</strong> G</span>
+              <span id="detailRemainingText" class="remaining-highlight"></span>
+              <span id="detailPctText" class="pct-strong">0%</span>
+            </div>
+            <div class="progress-track progress-track-lg">
+              <div id="detailProgressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Language Toggle & Achievement Filters -->
+      <section class="ach-toolbar">
+        <div class="ach-toolbar-top">
+          <div class="lang-control">
+            <span class="lang-label" data-i18n="detail.langLabel">成就语言：</span>
+            <div class="segmented-control" id="langSegment">
+              <button class="seg-btn active" data-lang="en" data-i18n="detail.langEn">English (默认)</button>
+              <button class="seg-btn" data-lang="zh" data-i18n="detail.langZh">简体中文</button>
+              <button class="seg-btn" data-lang="both" data-i18n="detail.langBoth">中英双语</button>
+            </div>
+            <button id="quickFlipLangBtn" class="btn btn-accent-soft">🌐 一键切中文</button>
+            <button id="translateMissingBtn" class="btn btn-sm btn-ghost hidden" data-i18n="detail.translateBtn">✨ 翻译为中文</button>
+          </div>
+
+          <label class="checkbox-pill">
+            <input type="checkbox" id="showSecretsCheckbox" checked />
+            <span data-i18n="detail.showSecrets">👁️ 显示隐藏成就内容</span>
+          </label>
+        </div>
+
+        <div class="ach-toolbar-bottom">
+          <div class="filter-pills" id="achFilterPills">
+            <button class="pill active" data-ach-filter="all"><span data-i18n="ach.filterAll">全部成就</span> <span class="pill-count" data-ach-count="all">0</span></button>
+            <button class="pill" data-ach-filter="locked"><span data-i18n="ach.filterLocked">🔒 未完成</span> <span class="pill-count" data-ach-count="locked">0</span></button>
+            <button class="pill" data-ach-filter="unlocked"><span data-i18n="ach.filterUnlocked">✅ 已完成</span> <span class="pill-count" data-ach-count="unlocked">0</span></button>
+            <button class="pill" data-ach-filter="secret"><span data-i18n="ach.filterSecret">🕵️ 隐藏成就</span> <span class="pill-count" data-ach-count="secret">0</span></button>
+            <button class="pill" data-ach-filter="rare"><span data-i18n="ach.filterRare">💎 稀有 (&lt;10%)</span> <span class="pill-count" data-ach-count="rare">0</span></button>
+          </div>
+
+          <div class="ach-search-sort">
+            <div class="search-wrap search-wrap-sm">
+              <span class="search-icon">🔍</span>
+              <input id="achSearchInput" type="text" data-i18n-placeholder="ach.searchPlaceholder" placeholder="搜索成就（中/英文均可）..." autocomplete="off" />
+              <button id="clearAchSearchBtn" class="clear-btn hidden">✕</button>
+            </div>
+            <select id="achSortSelect" class="select-input">
+              <option value="lockedFirst" data-i18n="ach.sortLockedFirst">排序：未完成优先</option>
+              <option value="default" data-i18n="ach.sortDefault">排序：游戏默认</option>
+              <option value="gsDesc" data-i18n="ach.sortGsDesc">排序：点数 G 从高到低</option>
+              <option value="rarityAsc" data-i18n="ach.sortRarityAsc">排序：最稀有优先</option>
+              <option value="recentUnlock" data-i18n="ach.sortRecentUnlock">排序：最近解锁</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Loading Indicator for Achievements -->
+      <div id="achLoadingBox" class="loading-box hidden">
+        <div class="spinner"></div>
+        <span data-i18n="ach.loading">正在同时拉取英文与中文成就详情...</span>
+      </div>
+
+      <!-- Achievements List -->
+      <section id="achList" class="ach-list"></section>
+      <div id="achEmptyState" class="empty-state hidden">
+        <div class="empty-icon">🏆</div>
+        <h3 id="achEmptyTitle">没有符合条件的成就</h3>
+        <p id="achEmptyDesc">尝试切换筛选条件或清空搜索关键词。</p>
+      </div>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <h3 data-i18n="settings.title">⚙️ 设置与缓存管理</h3>
+            <span id="settingsHeaderVersionBadge" class="version-pill">v1.9.0</span>
+          </div>
+          <button id="closeSettingsBtn" class="icon-close">✕</button>
+        </div>
+
+        <div class="modal-tabs" id="settingsTabs" role="tablist">
+          <button class="modal-tab active" data-settings-tab="general" data-i18n="settings.tabGeneral">⚙️ 常规设置</button>
+          <button class="modal-tab" data-settings-tab="help" data-i18n="settings.tabHelp">📖 使用帮助</button>
+          <button class="modal-tab" data-settings-tab="about" data-i18n="settings.tabAbout">ℹ️ 关于与更新日志</button>
+        </div>
+
+        <div class="modal-body" id="settingsModalBody">
+          <!-- Tab 1: General Settings -->
+          <div id="settingsTabGeneral" class="settings-tab-panel">
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="settings.languageTitle">界面显示语言</strong>
+              <p data-i18n="settings.languageDesc">切换软件界面语言；支持将自定义 .json 语言包放入语言目录以扩展新语种</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <select id="settingsLanguageSelect" class="select-input"></select>
+              <button id="openLocalesDirBtn" class="btn btn-ghost btn-sm" data-i18n="settings.openLocalesBtn">📂 语言包目录</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="settings.themeTitle">界面外观主题</strong>
+              <p data-i18n="settings.themeDesc">切换黑夜（深色）与白天（浅色）配色，窗口标题栏同步适配</p>
+            </div>
+            <div class="segmented-control" id="themeSegment">
+              <button class="seg-btn active" data-theme-choice="dark" data-i18n="theme.darkOption">🌙 黑夜</button>
+              <button class="seg-btn" data-theme-choice="light" data-i18n="theme.lightOption">☀️ 白天</button>
+            </div>
+          </div>
+
+          <div class="setting-row setting-row-block">
+            <div style="width:100%;">
+              <strong data-i18n="settings.storeAccountsTitle">🛍️ 微软商店已购库存账号（支持主号 + 副号/跨区共享库）</strong>
+              <p id="settingsStoreAuthStatus" data-i18n="settings.storeAccountsDesc">支持绑定多个微软账号（如主号 + 阿根廷小号）聚合已买断游戏本体；添加时将使用纯隐私隔离窗口登录，不影响主号和大号成就统计。</p>
+
+              <div id="storeAccountsList" class="store-accounts-list"></div>
+
+              <div class="store-add-row">
+                <input id="newStoreAccountLabel" type="text" class="text-input" data-i18n-placeholder="settings.storeLabelPlaceholder" placeholder="账号备注名（可选，如：阿根廷小号）" maxlength="32" />
+                <button id="settingsStoreAuthBtn" class="btn btn-accent-soft btn-sm" data-i18n="settings.storeAddBtn">🕵️ 添加商店账号（隐私窗口）</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div style="flex:1;">
+              <strong data-i18n="settings.translatorTitle">自动翻译引擎配置</strong>
+              <p data-i18n="settings.translatorDesc">默认内置免费翻译（Google GTX + MyMemory）；也支持配置 DeepL 或 OpenAI 兼容接口</p>
+              <div class="translator-config-box">
+                <select id="translatorProviderSelect" class="select-input" style="width:100%;">
+                  <option value="free_auto" data-i18n="settings.translatorFree">免费内置（Google GTX / MyMemory）</option>
+                  <option value="deepl" data-i18n="settings.translatorDeepL">DeepL API（支持 Free :fx 与 Pro）</option>
+                  <option value="openai_compat" data-i18n="settings.translatorOpenAi">OpenAI 兼容接口（GPT / DeepSeek / Ollama）</option>
+                </select>
+                <div id="translatorApiFields" class="translator-extra-fields hidden">
+                  <input id="translatorApiKeyInput" type="password" class="text-input" data-i18n-placeholder="settings.translatorKeyPlaceholder" placeholder="输入 API Key（留空保持已保存的密钥）" />
+                  <div id="translatorSavedKeyHint" class="mono-text hidden" style="color:var(--xbox-mint);"></div>
+                  <div id="translatorOpenAiFields" class="hidden" style="display:flex;gap:6px;">
+                    <input id="translatorBaseUrlInput" type="text" class="text-input" placeholder="https://api.openai.com/v1" />
+                    <input id="translatorModelInput" type="text" class="text-input" style="max-width:170px;" placeholder="gpt-4o-mini" />
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;">
+                  <button id="saveTranslatorBtn" class="btn btn-secondary btn-sm" data-i18n="settings.translatorSaveBtn">保存翻译配置</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="settings.cachePathTitle">本地缓存位置</strong>
+              <p id="settingsCachePath" class="mono-text">--</p>
+            </div>
+            <button id="openCacheDirBtn" class="btn btn-secondary btn-sm" data-i18n="settings.openFolderBtn">打开文件夹</button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="settings.hydrateTitle">批量预缓存最近游戏成就</strong>
+              <p data-i18n="settings.hydrateDesc">预先拉取最近 20 款游戏的英文+中文成就明细，离线也能秒开</p>
+            </div>
+            <button id="hydrate20Btn" class="btn btn-secondary btn-sm" data-i18n="settings.hydrateBtn">立即预缓存</button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="settings.clearCacheTitle">清空本地游戏缓存</strong>
+              <p data-i18n="settings.clearCacheDesc">删除本地缓存数据（保留登录态），之后重新同步</p>
+            </div>
+            <button id="clearCacheBtn" class="btn btn-danger-soft btn-sm" data-i18n="settings.clearCacheBtn">清空缓存</button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="settings.accountTitle">账号管理</strong>
+              <p id="settingsAccountInfo">当前登录账号：--</p>
+            </div>
+            <button id="logoutBtn" class="btn btn-danger-soft btn-sm" data-i18n="settings.logoutBtn">退出登录</button>
+          </div>
+          </div>
+
+          <!-- Tab 2: Help & Quick Guide -->
+          <div id="settingsTabHelp" class="settings-tab-panel hidden"></div>
+
+          <!-- Tab 3: About & Changelog -->
+          <div id="settingsTabAbout" class="settings-tab-panel hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Right-Click Context Menu -->
+    <div id="gameContextMenu" class="context-menu hidden" role="menu"></div>
+
+    <!-- Toast Notification Stack -->
+    <div id="toastStack" class="toast-stack"></div>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
