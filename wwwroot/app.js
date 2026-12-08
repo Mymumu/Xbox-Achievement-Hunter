@@ -33,7 +33,7 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.10.1',
+    appVersion: '1.10.2',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -54,7 +54,7 @@
     lastViewedTitleId: '',
     lastViewedLocalId: '',
     lastOpenedFromRecent: false,
-    savedScrollY: { tracker: 0, local: 0, stats: 0 },
+    savedScrollY: { tracker: 0, local: 0, stats: 0, statsTimeline: 0, statsRarest: 0 },
 
     // Library UI filters & progressive chunk rendering
     libraryFilter: 'all', // all | incomplete | completed | newdlc | almost | watchlist | installed | ignored
@@ -550,10 +550,21 @@
     await loadAndRenderStats();
   }
 
+  function getPageScrollTop() {
+    return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  }
+
+  function setPageScrollTop(y) {
+    const top = Math.max(0, Number(y) || 0);
+    window.scrollTo({ top, behavior: 'instant' });
+    document.documentElement.scrollTop = top;
+    document.body.scrollTop = top;
+  }
+
   function showDetailView() {
     hideAllViews();
     $('detailView').classList.remove('hidden');
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    setPageScrollTop(0);
   }
 
   async function syncLibrary({ quiet = false } = {}) {
@@ -712,6 +723,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '彻底修复统计页返回滚动位置 · 封面墙两行对齐美化',
+          items: [
+            '定位并修复 WebView2 下 body 滚动容器导致 window.scrollY 恒为 0 的底层问题，从统计面板 / 年度总结点开游戏再按 Esc 返回后，严格停留在原来的滚动位置（并去掉统计页多余的脉冲聚焦框）。',
+            '优化年度「神话全成就封面墙」默认展示为整齐的 2 行 10 款，与左侧 Top 5 卡片高度协调对齐；超过 10 款时底部一键展开全部。'
+          ]
+        },
+        {
+          ver: 'v1.10.1',
           title: '修复历年时间线年份归属 · 统计页返回记忆滚动位置',
           items: [
             '修复未缓存成就明细的老全成就游戏（如 2022 年游戏）因首次同步时间被误归入 2026 年的问题：改为优先采用真实成就解锁时间，其次采用 Xbox 官方真实最后游玩时间，历年统计立刻恢复准确。',
@@ -837,6 +856,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Fix Scroll Container Position Restore & 2-Row Trophy Wall Alignment',
+          items: [
+            'Fixed the root CSS scroll-container issue where window.scrollY read 0 in WebView2, ensuring returning from game details to Stats / Yearly Recap restores the exact scroll position cleanly (without pulse highlight on Stats).',
+            'Aligned the default Yearly Mythic Trophy Wall to a balanced 2×5 (10-game) grid matching the Top 5 panel height, with expand-all toggle.'
+          ]
+        },
+        {
+          ver: 'v1.10.1',
           title: 'Fix Historical Year Attribution & Preserve Stats Scroll Position',
           items: [
             'Fixed uncached historical 100% games (e.g. 2022 completions) being misattributed to 2026: now prioritizes exact achievement unlock timestamps, then Xbox Live LastTimePlayedUtc.',
@@ -1468,7 +1495,7 @@
 
   function highlightAndRestoreCard(containerEl, attrName, targetVal, savedScroll) {
     requestAnimationFrame(() => {
-      window.scrollTo({ top: savedScroll || 0, behavior: 'instant' });
+      setPageScrollTop(savedScroll);
       if (!containerEl || !targetVal) return;
 
       let targetEl = null;
@@ -1502,27 +1529,20 @@
       );
     } else if (state.returnTab === 'stats') {
       const savedY = state.savedScrollY.stats || 0;
-      const viewedId = state.lastViewedTitleId;
+      const savedTimeline = state.savedScrollY.statsTimeline || 0;
+      const savedRarest = state.savedScrollY.statsRarest || 0;
       showStatsView({ skipReload: true });
-      window.scrollTo({ top: savedY, behavior: 'instant' });
+      const applyStatsScroll = () => {
+        setPageScrollTop(savedY);
+        const tl = $('statsTimelineList');
+        const rl = $('statsRarestList');
+        if (tl) tl.scrollTop = savedTimeline;
+        if (rl) rl.scrollTop = savedRarest;
+      };
+      applyStatsScroll();
       requestAnimationFrame(() => {
-        window.scrollTo({ top: savedY, behavior: 'instant' });
-        requestAnimationFrame(() => {
-          window.scrollTo({ top: savedY, behavior: 'instant' });
-          const statsEl = $('statsView');
-          if (!statsEl || !viewedId) return;
-          statsEl.querySelectorAll('.is-last-viewed').forEach((el) => {
-            el.classList.remove('is-last-viewed', 'focus-arrive');
-          });
-          // Highlight matching game cards inside Stats / Yearly Recap without altering scroll
-          for (const el of statsEl.querySelectorAll('[data-open-game]')) {
-            if (el.getAttribute('data-open-game') === viewedId && !el.classList.contains('yearly-cover-mini')) {
-              el.classList.add('is-last-viewed');
-              void el.offsetWidth;
-              el.classList.add('focus-arrive');
-            }
-          }
-        });
+        applyStatsScroll();
+        requestAnimationFrame(applyStatsScroll);
       });
     } else {
       showLibraryView();
@@ -1982,7 +2002,7 @@
     const maxTopMins = topPlayed.length > 0 ? Math.max(1, topPlayed[0].minutesPlayed || 1) : 1;
 
     const wallExpanded = state.expandedRecapWallYears.has(rec.year);
-    const wallItems = wallExpanded ? completedList : completedList.slice(0, 12);
+    const wallItems = wallExpanded ? completedList : completedList.slice(0, 10);
 
     bodyEl.innerHTML = `
       <div class="yearly-hero-grid">
@@ -2126,8 +2146,8 @@
                   `;
                 }).join('')}
               </div>
-              ${completedList.length > 12 ? `
-                <button class="btn btn-ghost btn-sm" data-toggle-wall-year="${rec.year}" style="align-self:center;margin-top:4px;">
+              ${completedList.length > 10 ? `
+                <button class="btn btn-ghost btn-sm" data-toggle-wall-year="${rec.year}" style="align-self:center;margin-top:auto;">
                   ${wallExpanded
                     ? (zh ? '收起封面墙' : 'Show Less')
                     : (zh ? `展开全部 ${completedList.length} 款神话游戏` : `Show All ${completedList.length} Mythics`)}
@@ -2438,7 +2458,11 @@
 
     if (!forceRefresh) {
       state.returnTab = state.activeTab;
-      state.savedScrollY[state.activeTab] = window.scrollY || 0;
+      state.savedScrollY[state.activeTab] = getPageScrollTop();
+      if (state.activeTab === 'stats') {
+        state.savedScrollY.statsTimeline = $('statsTimelineList')?.scrollTop || 0;
+        state.savedScrollY.statsRarest = $('statsRarestList')?.scrollTop || 0;
+      }
       state.lastViewedTitleId = titleId;
       state.lastViewedLocalId = fallbackLocal?.id || findInstalledMatchForGame(game)?.id || '';
     }

@@ -114,13 +114,13 @@
 }
 
 html, body {
-  height: 100%;
+  min-height: 100%;
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
-  overflow-x: hidden;
+  overflow-x: clip;
   user-select: none;
   transition: background-color 0.18s ease, color 0.18s ease;
 }
@@ -1187,10 +1187,7 @@ html, body {
 .game-card.is-last-viewed,
 .game-row.is-last-viewed,
 .recent-card.is-last-viewed,
-.local-card.is-last-viewed,
-.timeline-row.is-last-viewed,
-.yearly-wall-card.is-last-viewed,
-.yearly-highlight-tile.is-last-viewed {
+.local-card.is-last-viewed {
   border-color: var(--xbox-mint) !important;
   box-shadow: 0 0 0 2.5px var(--xbox-mint-soft), 0 8px 24px rgba(16, 124, 16, 0.24);
   background: var(--bg-hover);
@@ -1199,10 +1196,7 @@ html, body {
 .game-card.is-last-viewed.focus-arrive,
 .game-row.is-last-viewed.focus-arrive,
 .recent-card.is-last-viewed.focus-arrive,
-.local-card.is-last-viewed.focus-arrive,
-.timeline-row.is-last-viewed.focus-arrive,
-.yearly-wall-card.is-last-viewed.focus-arrive,
-.yearly-highlight-tile.is-last-viewed.focus-arrive {
+.local-card.is-last-viewed.focus-arrive {
   animation: lastViewedPulse 1.15s ease-out;
 }
 
@@ -2854,6 +2848,7 @@ html, body {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
   gap: 14px;
   margin-top: 14px;
+  align-items: stretch;
 }
 
 .yearly-subpanel {
@@ -2877,7 +2872,7 @@ html, body {
 
 .yearly-wall-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -2968,6 +2963,9 @@ html, body {
   .yearly-hero-grid,
   .yearly-details-grid {
     grid-template-columns: 1fr;
+  }
+  .yearly-wall-grid {
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
   }
   .profile-pill {
     order: 3;
