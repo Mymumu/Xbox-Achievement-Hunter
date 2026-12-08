@@ -697,7 +697,8 @@
           items: [
             '从游戏成就详情返回游戏库（点击返回或按 Esc）时，自动记住并恢复之前的滚动位置，千款大库再也不用重新往下翻。',
             '返回游戏库或本地游戏库后，刚刚查看过的游戏卡片自动带绿色高亮聚焦框与「👁️ 上次查看」标识，一眼定位上次浏览位置。',
-            '游戏明细页游戏名称右侧新增「📋 复制」按钮（副标题也可点击复制），查攻略一秒复制游戏名。'
+            '游戏明细页游戏名称右侧新增「📋 复制」按钮（副标题也可点击复制），查攻略一秒复制游戏名。',
+            '优化游戏卡片底部对齐布局：同一行所有卡片的成就进度条与底栏严格水平齐平。'
           ]
         },
         {
@@ -795,7 +796,8 @@
           items: [
             'Returning from a game detail page (Back button or Esc) now preserves your exact scroll position and pre-renders chunks up to that game.',
             'Highlights the last viewed game card with a distinct focus glow and "Last Viewed" badge in both the main library and local library.',
-            'Added a one-click Copy button right next to the game title in the detail header for fast guide lookups.'
+            'Added a one-click Copy button right next to the game title in the detail header for fast guide lookups.',
+            'Aligned card progress bars and footers cleanly across grid rows regardless of title or badge wrapping.'
           ]
         },
         {
