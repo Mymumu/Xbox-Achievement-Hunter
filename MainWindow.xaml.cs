@@ -71,8 +71,13 @@ public partial class MainWindow : Window
         var conv = new System.Windows.Media.BrushConverter();
         var brush = (System.Windows.Media.Brush)conv.ConvertFromString(bgHex)!;
         Background = brush;
+        RootGrid.Background = brush;
         SplashOverlay.Background = brush;
+        SplashIconRing.Background = (System.Windows.Media.Brush)conv.ConvertFromString(isDark ? "#14231B" : "#E6F4EC")!;
+        SplashIconRing.BorderBrush = (System.Windows.Media.Brush)conv.ConvertFromString(isDark ? "#24543B" : "#A7DFBE")!;
         SplashTitle.Foreground = (System.Windows.Media.Brush)conv.ConvertFromString(isDark ? "#E6F4EC" : "#111F17")!;
+        SplashSubtitle.Foreground = (System.Windows.Media.Brush)conv.ConvertFromString(isDark ? "#6C8779" : "#5D7869")!;
+        SplashProgress.Background = (System.Windows.Media.Brush)conv.ConvertFromString(isDark ? "#1B2A22" : "#DCE7E0")!;
         SplashStatus.Foreground = (System.Windows.Media.Brush)conv.ConvertFromString(isDark ? "#7D9689" : "#567062")!;
         WebView.DefaultBackgroundColor = isDark
             ? System.Drawing.Color.FromArgb(255, 11, 16, 14)
@@ -128,6 +133,7 @@ public partial class MainWindow : Window
             };
             core.NavigationCompleted += (_, _) =>
             {
+                WebView.Visibility = Visibility.Visible;
                 SplashOverlay.Visibility = Visibility.Collapsed;
             };
 

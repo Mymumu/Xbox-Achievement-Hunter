@@ -4,9 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xbox 成就猎人</title>
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('xah_theme') === 'light' ? 'light' : 'dark'; } catch {}
+  </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Seamless animated splash overlay until bootstrap() finishes painting the UI -->
+  <div id="appBootSplash" class="boot-splash">
+    <div class="boot-splash-inner">
+      <div class="boot-splash-ring">
+        <img src="app-icon.png" alt="Xbox Achievement Hunter" />
+      </div>
+      <div class="boot-splash-title">Xbox 成就猎人</div>
+      <div class="boot-splash-sub">Xbox Achievement Hunter</div>
+      <div class="boot-splash-track">
+        <div class="boot-splash-bar"></div>
+      </div>
+      <div id="bootSplashStatus" class="boot-splash-status">正在加载本地游戏库与成就数据...</div>
+    </div>
+  </div>
+
   <div id="app" class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
@@ -130,7 +148,10 @@
             <p id="lostBannerSub">这些游戏已掉出 100% 全成就状态，点击立即筛选查漏补缺。</p>
           </div>
         </div>
-        <button id="jumpLostFilterBtn" class="btn btn-danger-soft" data-i18n="banner.lostJumpBtn">立即查看</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <button id="jumpLostFilterBtn" class="btn btn-danger-soft btn-sm" data-i18n="banner.lostJumpBtn">立即查看</button>
+          <button id="dismissLostBannerBtn" class="btn btn-ghost btn-sm" data-i18n="banner.lostDismissBtn" data-i18n-title="banner.lostDismissTitle" title="关闭横幅提醒（下方「新增成就/DLC」标签仍会保留）">知道了</button>
+        </div>
       </section>
 
       <!-- Optional Microsoft Store Owned Library Auth Banner -->
@@ -436,7 +457,7 @@
         <div class="modal-header">
           <div style="display:flex;align-items:center;gap:10px;">
             <h3 data-i18n="settings.title">⚙️ 设置与缓存管理</h3>
-            <span id="settingsHeaderVersionBadge" class="version-pill">v1.9.1</span>
+            <span id="settingsHeaderVersionBadge" class="version-pill">v1.9.2</span>
           </div>
           <button id="closeSettingsBtn" class="icon-close">✕</button>
         </div>

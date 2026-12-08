@@ -9,7 +9,7 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 
 一款专为 **Xbox / PC 成就党** 打造的轻量级开源 Windows 桌面成就追踪与多号游戏库管理工具（基于 .NET 9 WPF + WebView2，单文件绿色版仅约 2 MB，免安装双击即用）。
 
-👉 **[Download Latest Release / 下载最新版本 (v1.9.1)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
+👉 **[Download Latest Release / 下载最新版本 (v1.9.2)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
   <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
@@ -92,6 +92,7 @@ You can also test a custom `.json` pack without recompiling by dropping it into 
 
 Full detailed release notes are also available directly inside the app under **Settings → About & Changelog (`设置 → 关于与更新日志`)**:
 
+- **v1.9.2**: Seamless animated branded splash screen (zero white flash on startup, Dark/Light synced) and smart dismissible New DLC alert banner (auto-acknowledges on "View Now" / "Got it", re-alerts on new DLC drops).
 - **v1.9.1**: Preserves library scroll position when returning from game details, highlights the last viewed game card with a focus glow & badge, and adds a one-click Copy Game Title button in the detail header.
 - **v1.9.0**: 3-tab Settings modal (General / Help Guide / About & Changelog) with full built-in quick-start guide and release timeline.
 - **v1.8.0**: Multi-account Microsoft Store owned library aggregation + in-app isolated InPrivate WebView2 authorization window + owner badges & source filter.

@@ -11,7 +11,7 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>Xbox 成就猎人 (Xbox Achievement Hunter)</Product>
-    <Version>1.9.1</Version>
+    <Version>1.9.2</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\app-icon.png" />
     <EmbeddedResource Include="Assets\app-icon.png" LogicalName="wwwroot.app-icon.png" />
     <EmbeddedResource Include="wwwroot\index.html" LogicalName="wwwroot.index.html" />
     <EmbeddedResource Include="wwwroot\styles.css" LogicalName="wwwroot.styles.css" />

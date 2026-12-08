@@ -153,6 +153,112 @@ html, body {
   flex-direction: column;
 }
 
+/* Branded Animated Boot Splash (zero white screen during startup/cache load) */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-canvas);
+  transition: opacity 0.26s ease, transform 0.26s ease;
+}
+
+.boot-splash.fade-out {
+  opacity: 0;
+  transform: scale(1.015);
+  pointer-events: none;
+}
+
+.boot-splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.boot-splash-ring {
+  width: 92px;
+  height: 92px;
+  border-radius: 22px;
+  padding: 8px;
+  background: rgba(20, 35, 27, 0.95);
+  border: 1.5px solid rgba(36, 84, 59, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: bootRingPulse 1.8s ease-in-out infinite;
+}
+
+:root[data-theme="light"] .boot-splash-ring {
+  background: #e6f4ec;
+  border-color: #a7dfbe;
+}
+
+.boot-splash-ring img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
+@keyframes bootRingPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(24, 184, 82, 0.28), 0 8px 24px rgba(16, 124, 16, 0.18);
+    transform: translateY(0);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(24, 184, 82, 0), 0 12px 30px rgba(16, 124, 16, 0.26);
+    transform: translateY(-2px);
+  }
+}
+
+.boot-splash-title {
+  margin-top: 18px;
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.2px;
+}
+
+.boot-splash-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.boot-splash-track {
+  margin-top: 22px;
+  width: 220px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+  position: relative;
+}
+
+.boot-splash-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 42%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #107c10, #2ee679, #107c10);
+  animation: bootBarSweep 1.15s ease-in-out infinite;
+}
+
+@keyframes bootBarSweep {
+  0% { left: -45%; }
+  100% { left: 105%; }
+}
+
+.boot-splash-status {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
 /* Header */
 .topbar {
   position: sticky;

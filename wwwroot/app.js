@@ -33,13 +33,14 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.9.1',
+    appVersion: '1.9.2',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
     needsStoreAuthForOwned: false,
     storeAccounts: [],
     storeBannerDismissed: sessionStorage.getItem('xah_store_banner_dismissed') === '1',
+    dismissedLostSignature: localStorage.getItem('xah_dismissed_lost_sig') || '',
     isAuthorizingStore: false,
     profile: null,
     lastSyncUtc: '',
@@ -352,6 +353,13 @@
     }
   }
 
+  function hideBootSplash() {
+    const splash = $('appBootSplash');
+    if (!splash || splash.classList.contains('hidden')) return;
+    splash.classList.add('fade-out');
+    setTimeout(() => splash.classList.add('hidden'), 280);
+  }
+
   // --- Bootstrap & Auth ---
   async function bootstrap() {
     try {
@@ -359,8 +367,14 @@
       populateLanguageSelector();
       applyTheme(state.theme, true);
 
+      const statusEl = $('bootSplashStatus');
+      if (statusEl) {
+        statusEl.textContent = isZhUi() ? '正在加载本地游戏库与成就数据...' : 'Loading local game library & achievements...';
+      }
+
       const data = await invokeHost('bootstrap');
       applyBootstrapData(data);
+      hideBootSplash();
 
       // Load translator config quietly for Settings modal
       loadTranslatorConfig();
@@ -379,6 +393,7 @@
         }
       }
     } catch (err) {
+      hideBootSplash();
       showToast(`Init error: ${err.message}`, 'error', 5000);
       showLoginView();
     }
@@ -693,6 +708,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '品牌动画启动屏（告别白屏）· 新增成就横幅智能已读',
+          items: [
+            '重做应用启动加载流程：原生 WPF 与网页层无缝衔接带图标脉冲与流光进度条的品牌启动屏（同步适配黑夜/白天主题），彻底告别启动几秒白屏。',
+            '优化「新增成就/DLC」顶部红色预警横幅：新增「知道了」关闭按钮，点击「立即查看」或「知道了」后自动标记当前这批新成就已读并收起横幅（下方「🚨 新增成就/DLC」筛选标签与卡片红标仍完整保留；日后若有新的 DLC 成就更新会自动再次提醒）。'
+          ]
+        },
+        {
+          ver: 'v1.9.1',
           title: '返回记忆滚动位置 · 上次查看高亮聚焦 · 游戏名一键复制',
           items: [
             '从游戏成就详情返回游戏库（点击返回或按 Esc）时，自动记住并恢复之前的滚动位置，千款大库再也不用重新往下翻。',
@@ -792,6 +815,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Animated Branded Splash Screen · Smart Dismissible New DLC Banner',
+          items: [
+            'Eliminated startup white flash with a seamless Dark/Light animated splash screen (pulsing app emblem + smooth progress bar) from launch until the library paints.',
+            'Improved New DLC / Lost 100% alert banner: clicking "View Now" or "Got it" acknowledges and hides the current banner while keeping the New DLC filter pill intact (automatically reappears if future new DLC achievements arrive).'
+          ]
+        },
+        {
+          ver: 'v1.9.1',
           title: 'Scroll Position Memory · Last Viewed Focus Highlight · Copy Game Title',
           items: [
             'Returning from a game detail page (Back button or Esc) now preserves your exact scroll position and pre-renders chunks up to that game.',
@@ -1018,10 +1049,30 @@
     renderLibraryList(opts);
   }
 
+  function computeLostAlertSignature(lostGames) {
+    return lostGames
+      .map((g) => `${g.titleId}:${g.totalGamerscore}:${g.totalAchievements}`)
+      .sort()
+      .join('|');
+  }
+
+  function acknowledgeLostBanner() {
+    const lost = state.games.filter((g) => !g.isIgnored && g.lostCompletionAlert);
+    const sig = computeLostAlertSignature(lost);
+    state.dismissedLostSignature = sig;
+    try { localStorage.setItem('xah_dismissed_lost_sig', sig); } catch {}
+    $('lostCompletionBanner')?.classList.add('hidden');
+  }
+
   function renderLostCompletionBanner() {
     const lost = state.games.filter((g) => !g.isIgnored && g.lostCompletionAlert);
     const banner = $('lostCompletionBanner');
     if (lost.length === 0) {
+      banner.classList.add('hidden');
+      return;
+    }
+    const sig = computeLostAlertSignature(lost);
+    if (sig && sig === state.dismissedLostSignature) {
       banner.classList.add('hidden');
       return;
     }
@@ -2386,11 +2437,15 @@
     });
 
     $('jumpLostFilterBtn').addEventListener('click', () => {
+      acknowledgeLostBanner();
       state.libraryFilter = 'newdlc';
       document.querySelectorAll('#libraryFilterPills .pill').forEach((p) => {
         p.classList.toggle('active', p.getAttribute('data-filter') === 'newdlc');
       });
       renderLibraryList();
+    });
+    $('dismissLostBannerBtn')?.addEventListener('click', () => {
+      acknowledgeLostBanner();
     });
 
     $('toggleRecentBtn').addEventListener('click', () => {

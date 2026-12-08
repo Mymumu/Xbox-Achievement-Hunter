@@ -48,6 +48,8 @@
   "banner.lostTitle": "{n} previously 100% games have new achievements!",
   "banner.lostSub": "{names} dropped below 100% completion.",
   "banner.lostJumpBtn": "View Now",
+  "banner.lostDismissBtn": "Got it",
+  "banner.lostDismissTitle": "Dismiss this banner (the New DLC filter pill stays available)",
   "banner.storeTitle": "Want to see purchased Xbox/PC games you have never launched?",
   "banner.storeDesc": "Xbox title history only returns played titles. Authorize Microsoft Store Collections once to import your full owned library.",
   "banner.storeBtn": "🛍️ Authorize Owned Library",

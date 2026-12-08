@@ -48,6 +48,8 @@
   "banner.lostTitle": "检测到 {n} 款曾全成就的游戏新增了成就！",
   "banner.lostSub": "{names} 已掉出 100% 全成就状态。",
   "banner.lostJumpBtn": "立即查看",
+  "banner.lostDismissBtn": "知道了",
+  "banner.lostDismissTitle": "关闭横幅提醒（下方「新增成就/DLC」标签仍会保留）",
   "banner.storeTitle": "想读取「已买断但从未启动过」的微软商店游戏库存？",
   "banner.storeDesc": "Xbox 游玩历史接口仅返回启动过的游戏；点击右侧完成一次微软商店只读授权，即可拉取全部已拥有未玩游戏（自动加密保存）。",
   "banner.storeBtn": "🛍️ 授权同步已拥有库存",
