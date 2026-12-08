@@ -33,7 +33,7 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.9.2',
+    appVersion: '1.10.0',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -75,6 +75,9 @@
 
     // Stats overview cache
     statsOverview: null,
+    statsShowcaseTab: 'rarest', // rarest | playtime
+    selectedRecapYear: null,
+    expandedRecapWallYears: new Set(),
 
     // Translator config
     translatorConfig: null,
@@ -708,6 +711,16 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '统计面板重磅升级 · ✦ 神话全成就荣誉榜 & 历年年度总结',
+          items: [
+            '全局总览新增 Xbox ✦ 神话（Mythic）发光徽章与下一档神话里程碑进度，支持一键补齐未缓存游戏成就明细。',
+            '原“单条成就时间线”全面升级为「✦ 神话全成就时间线」（展示所有 100% 游戏、达成日期、神话标志与游玩时长）；右栏支持一键切换「💎 最稀有成就」与「⏱️ 历史游玩时长 Top 15」。',
+            '全新推出「🗓️ 历年年度总结（My Year on Xbox 本地版）」：按年份切换查看每年的获得点数、神话全成就数、1~12 月迷你柱状图、游玩总时长、最肝月份、最长连续解锁天数、年度最稀有成就、点数贡献王、当年时长 Top 5 与神话封面墙。',
+            '新增「📸 导出年度战绩图（PNG）」功能，一键生成高清年度战绩分享图保存本地。'
+          ]
+        },
+        {
+          ver: 'v1.9.2',
           title: '品牌动画启动屏（告别白屏）· 新增成就横幅智能已读',
           items: [
             '重做应用启动加载流程：原生 WPF 与网页层无缝衔接带图标脉冲与流光进度条的品牌启动屏（同步适配黑夜/白天主题），彻底告别启动几秒白屏。',
@@ -815,6 +828,16 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Stats Dashboard Overhaul · ✦ Mythic Hall of Fame & Yearly Recaps',
+          items: [
+            'Added official-style Xbox ✦ Mythic badge & milestone progress on the Stats overview, plus one-click missing achievement cache hydration.',
+            'Replaced single-achievement timeline with the "✦ Mythic 100% Completions" timeline (game + completion date + Mythic emblem + playtime) and added an All-Time Most Played Top 15 showcase toggle.',
+            'Added full "🗓️ My Year on Xbox" Yearly Recaps per year: Gamerscore earned, Mythics unlocked with cover preview, 12-month mini chart, playtime, busiest month, longest unlock streak, rarest unlock, top Gamerscore contributor, Top 5 played games & Mythic trophy wall.',
+            'Added one-click "📸 Export Recap PNG" shareable card generator.'
+          ]
+        },
+        {
+          ver: 'v1.9.2',
           title: 'Animated Branded Splash Screen · Smart Dismissible New DLC Banner',
           items: [
             'Eliminated startup white flash with a seamless Dark/Light animated splash screen (pulsing app emblem + smooth progress bar) from launch until the library paints.',
@@ -1660,7 +1683,39 @@
     }).join('');
   }
 
-  // --- Stats Dashboard & Timeline ---
+  // --- Stats Dashboard, Mythic Timeline & Yearly Recaps ---
+  let mythicSvgSeq = 0;
+  function mythicIconSvg(size = 14) {
+    const gid = `mg${++mythicSvgSeq}`;
+    return `<svg class="mythic-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gid}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#34d399"/>
+          <stop offset="55%" stop-color="#2ee679"/>
+          <stop offset="100%" stop-color="#facc15"/>
+        </linearGradient>
+      </defs>
+      <path d="M12 1.2L15.1 8.9L22.8 12L15.1 15.1L12 22.8L8.9 15.1L1.2 12L8.9 8.9L12 1.2Z" fill="url(#${gid})"/>
+      <path d="M12 6.2L13.5 10.5L17.8 12L13.5 13.5L12 17.8L10.5 13.5L6.2 12L10.5 10.5L12 6.2Z" fill="#ffffff" fill-opacity="0.72"/>
+    </svg>`;
+  }
+
+  function formatShortDate(iso) {
+    if (!iso || iso.startsWith('0001-')) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}/${m}/${day}`;
+  }
+
+  function formatMonthName(m, zh) {
+    if (!m || m < 1 || m > 12) return '--';
+    if (zh) return `${m} 月`;
+    return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
+  }
+
   async function loadAndRenderStats() {
     try {
       const stats = await invokeHost('getStatsOverview');
@@ -1673,13 +1728,31 @@
 
   function renderStatsDashboard(stats) {
     if (!stats) return;
+    const zh = isZhUi();
     const totalHours = Math.round((stats.totalMinutesPlayed || 0) / 60);
+
+    // Optional button to hydrate remaining uncached played games
+    const hydrateBtn = $('hydrateMissingStatsBtn');
+    if (hydrateBtn) {
+      const missing = stats.uncachedPlayedGamesCount || 0;
+      hydrateBtn.classList.toggle('hidden', missing <= 0);
+      hydrateBtn.textContent = zh
+        ? `⚡ 补齐未缓存明细 (${missing})`
+        : `⚡ Cache Missing Details (${missing})`;
+    }
+
+    const perfectCount = Number(stats.perfectGames || 0);
+    const nextMs = Number(stats.nextMythicMilestone || 0);
+    const toNext = Math.max(0, nextMs - perfectCount);
+    const mythicSub = nextMs > perfectCount
+      ? (zh ? `距 ${nextMs} 神话还差 ${toNext} 款 · 进行中 ${stats.inProgressGames || 0} 款` : `${toNext} to ${nextMs} Mythics · ${stats.inProgressGames || 0} in progress`)
+      : t('stats.kpiPerfectSub', { withAch: stats.gamesWithAchievements || 0, inProgress: stats.inProgressGames || 0 });
 
     $('statsKpiGrid').innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">${esc(t('stats.kpiPerfect'))}</div>
-        <div class="kpi-value gold">${Number(stats.perfectGames || 0).toLocaleString()}</div>
-        <div class="kpi-sub">${esc(t('stats.kpiPerfectSub', { withAch: stats.gamesWithAchievements || 0, inProgress: stats.inProgressGames || 0 }))}</div>
+        <div class="kpi-value gold kpi-mythic-row">${mythicIconSvg(24)}<span>${perfectCount.toLocaleString()}</span></div>
+        <div class="kpi-sub">${esc(mythicSub)}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">${esc(t('stats.kpiGamerscore'))}</div>
@@ -1715,52 +1788,531 @@
       `;
     }).join('');
 
-    // Recent Unlock Timeline
-    const recent = Array.isArray(stats.recentUnlocks) ? stats.recentUnlocks : [];
-    if (recent.length === 0) {
-      $('statsTimelineList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${esc(t('stats.emptyTimeline'))}</p></div>`;
+    // Layer 2 Left: Mythic Completed Games Timeline (100% games + completion date + Mythic emblem!)
+    const completed = Array.isArray(stats.completedTimeline) ? stats.completedTimeline : [];
+    const countHint = $('statsMythicCountHint');
+    if (countHint) {
+      countHint.textContent = zh ? `共 ${completed.length} 款` : `${completed.length} total`;
+    }
+    if (completed.length === 0) {
+      $('statsTimelineList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${zh ? '暂无已完成 100% 全成就的游戏。' : 'No 100% Mythic completions yet.'}</p></div>`;
     } else {
-      $('statsTimelineList').innerHTML = recent.map((a) => {
-        const gTitle = isZhUi() ? (a.gameNameZh || a.gameNameEn) : (a.gameNameEn || a.gameNameZh);
-        const aTitle = isZhUi() ? (a.achNameZh || a.achNameEn) : (a.achNameEn || a.achNameZh);
+      $('statsTimelineList').innerHTML = completed.map((g) => {
+        const gTitle = zh ? (g.nameZh || g.nameEn) : (g.nameEn || g.nameZh);
+        const dateStr = formatShortDate(g.completedAtUtc) || (zh ? '未知日期' : 'Unknown');
+        const ptStr = formatPlaytime(g.minutesPlayed, true);
         return `
-          <div class="timeline-row" data-open-game="${esc(a.titleId)}">
-            <img class="timeline-icon" src="${esc(a.iconUrl || a.gameCoverImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+          <div class="timeline-row" data-open-game="${esc(g.titleId)}">
+            <img class="timeline-icon" src="${esc(g.displayImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
             <div class="timeline-info">
-              <div class="timeline-ach">${esc(aTitle)}</div>
-              <div class="timeline-game">${esc(gTitle)}</div>
+              <div class="timeline-ach">${esc(gTitle)}</div>
+              <div class="timeline-sub-meta">
+                <span>${g.totalAchievements || 0} ${esc(t('detail.achLabel'))}</span>
+                <span>·</span>
+                <span>${Number(g.totalGamerscore || 0).toLocaleString()} G</span>
+                ${ptStr ? `<span>· ⏱️ ${esc(ptStr)}</span>` : ''}
+              </div>
             </div>
             <div class="timeline-right">
-              <span class="gs-chip"><span class="g-dot">G</span>${a.gamerscore || 0}</span>
-              <span class="timeline-time">${esc(formatDateTime(a.timeUnlockedUtc))}</span>
+              <span class="mythic-pill" title="Xbox Mythic · 100%">${mythicIconSvg(12)} ${zh ? '神话' : 'Mythic'}</span>
+              <span class="timeline-time">${esc(dateStr)}</span>
             </div>
           </div>
         `;
       }).join('');
     }
 
-    // Rarest Unlocked Achievements
-    const rarest = Array.isArray(stats.rarestUnlocks) ? stats.rarestUnlocks : [];
-    if (rarest.length === 0) {
-      $('statsRarestList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${esc(t('stats.emptyRarest'))}</p></div>`;
-    } else {
-      $('statsRarestList').innerHTML = rarest.map((a) => {
-        const gTitle = isZhUi() ? (a.gameNameZh || a.gameNameEn) : (a.gameNameEn || a.gameNameZh);
-        const aTitle = isZhUi() ? (a.achNameZh || a.achNameEn) : (a.achNameEn || a.achNameZh);
+    // Layer 2 Right: Showcase (Rarest Achievements / Top 15 All-Time Played)
+    renderStatsShowcase(stats);
+
+    // Layer 3: Yearly Recaps (My Year on Xbox)
+    renderYearlyRecapSection(stats);
+  }
+
+  function renderStatsShowcase(stats) {
+    if (!stats) return;
+    const zh = isZhUi();
+    const tab = state.statsShowcaseTab || 'rarest';
+    document.querySelectorAll('#statsShowcaseToggle .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-showcase') === tab);
+    });
+    const heading = $('statsShowcaseHeading');
+    if (heading) {
+      heading.textContent = tab === 'playtime' ? t('stats.topPlayedTitle') : t('stats.rarestTitle');
+    }
+
+    const container = $('statsRarestList');
+    if (tab === 'playtime') {
+      const topPlayed = Array.isArray(stats.topPlayedAllTime) ? stats.topPlayedAllTime : [];
+      if (topPlayed.length === 0) {
+        container.innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${zh ? '暂无游玩时长数据，点击右上角「快速同步」拉取时长。' : 'No playtime data yet.'}</p></div>`;
+        return;
+      }
+      const maxMins = Math.max(1, topPlayed[0].minutesPlayed || 1);
+      container.innerHTML = topPlayed.map((g, idx) => {
+        const gTitle = zh ? (g.nameZh || g.nameEn) : (g.nameEn || g.nameZh);
+        const pct = Math.max(4, Math.round(((g.minutesPlayed || 0) / maxMins) * 100));
+        const ptStr = formatPlaytime(g.minutesPlayed, false);
         return `
-          <div class="timeline-row" data-open-game="${esc(a.titleId)}">
-            <img class="timeline-icon" src="${esc(a.iconUrl || a.gameCoverImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+          <div class="timeline-row" data-open-game="${esc(g.titleId)}">
+            <img class="timeline-icon" src="${esc(g.displayImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
             <div class="timeline-info">
-              <div class="timeline-ach">${esc(aTitle)}</div>
-              <div class="timeline-game">${esc(gTitle)}</div>
+              <div class="timeline-ach">#${idx + 1} ${esc(gTitle)}</div>
+              <div class="playtime-bar-mini"><div class="playtime-bar-mini-fill" style="width:${pct}%"></div></div>
             </div>
             <div class="timeline-right">
-              <span class="status-badge badge-rare">💎 ${Number(a.rarityPercentage || 0).toFixed(1)}%</span>
-              <span class="timeline-time">${a.gamerscore || 0} G</span>
+              <span style="font-size:12.5px;font-weight:700;color:var(--xbox-mint);">⏱️ ${esc(ptStr)}</span>
+              <span class="timeline-time">${g.isCompleted100 ? `${mythicIconSvg(11)} 100%` : `${Math.round(g.progressPercentage || 0)}%`}</span>
             </div>
           </div>
         `;
       }).join('');
+      return;
+    }
+
+    const rarest = Array.isArray(stats.rarestUnlocks) ? stats.rarestUnlocks : [];
+    if (rarest.length === 0) {
+      container.innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${esc(t('stats.emptyRarest'))}</p></div>`;
+      return;
+    }
+    container.innerHTML = rarest.map((a) => {
+      const gTitle = zh ? (a.gameNameZh || a.gameNameEn) : (a.gameNameEn || a.gameNameZh);
+      const aTitle = zh ? (a.achNameZh || a.achNameEn) : (a.achNameEn || a.achNameZh);
+      return `
+        <div class="timeline-row" data-open-game="${esc(a.titleId)}">
+          <img class="timeline-icon" src="${esc(a.iconUrl || a.gameCoverImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+          <div class="timeline-info">
+            <div class="timeline-ach">${esc(aTitle)}</div>
+            <div class="timeline-game">${esc(gTitle)}</div>
+          </div>
+          <div class="timeline-right">
+            <span class="status-badge badge-rare">💎 ${Number(a.rarityPercentage || 0).toFixed(1)}%</span>
+            <span class="timeline-time">${a.gamerscore || 0} G</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderYearlyRecapSection(stats) {
+    const zh = isZhUi();
+    const recaps = Array.isArray(stats?.yearlyRecaps) ? stats.yearlyRecaps : [];
+    const pillsEl = $('yearlyPills');
+    const bodyEl = $('yearlyRecapBody');
+    const exportBtn = $('exportYearPngBtn');
+    if (!pillsEl || !bodyEl) return;
+
+    if (recaps.length === 0) {
+      pillsEl.innerHTML = '';
+      if (exportBtn) exportBtn.classList.add('hidden');
+      bodyEl.innerHTML = `<div class="empty-state" style="padding:28px 12px;"><p>${zh ? '暂无年度统计数据，打开游戏详情或点击「补齐未缓存明细」即可生成历年年度总结。' : 'No yearly recap data yet.'}</p></div>`;
+      return;
+    }
+
+    if (exportBtn) exportBtn.classList.remove('hidden');
+    if (!state.selectedRecapYear || !recaps.some((r) => r.year === state.selectedRecapYear)) {
+      state.selectedRecapYear = recaps[0].year;
+    }
+
+    pillsEl.innerHTML = recaps.map((r) => `
+      <button class="year-pill ${r.year === state.selectedRecapYear ? 'active' : ''}" data-recap-year="${r.year}">${r.year}</button>
+    `).join('');
+
+    const rec = recaps.find((r) => r.year === state.selectedRecapYear) || recaps[0];
+    const p = state.profile;
+    const gamerName = p ? (p.modernGamertag || p.gamertag || 'Xbox Player') : 'Xbox Player';
+    const gamerAvatar = p?.gamerpicUrl || 'app-icon.png';
+
+    const yearHours = Math.round((rec.estimatedMinutesPlayed || 0) / 60);
+    const monthsArr = Array.isArray(rec.monthlyCounts) && rec.monthlyCounts.length === 12
+      ? rec.monthlyCounts
+      : new Array(12).fill(0);
+    const maxM = Math.max(1, ...monthsArr);
+    const monthShortLabels = zh
+      ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']
+      : ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+    const completedList = Array.isArray(rec.completedGames) ? rec.completedGames : [];
+    const coverPreview = completedList.slice(0, 5);
+    const extraCovers = Math.max(0, completedList.length - coverPreview.length);
+
+    const rarest = rec.rarestUnlock;
+    const rarestName = rarest ? (zh ? (rarest.achNameZh || rarest.achNameEn) : (rarest.achNameEn || rarest.achNameZh)) : '';
+    const rarestGame = rarest ? (zh ? (rarest.gameNameZh || rarest.gameNameEn) : (rarest.gameNameEn || rarest.gameNameZh)) : '';
+
+    const topGs = rec.topGamerscoreGame;
+    const topGsName = topGs ? (zh ? (topGs.nameZh || topGs.nameEn) : (topGs.nameEn || topGs.nameZh)) : '';
+
+    const topPlayed = Array.isArray(rec.topPlayedGames) ? rec.topPlayedGames : [];
+    const maxTopMins = topPlayed.length > 0 ? Math.max(1, topPlayed[0].minutesPlayed || 1) : 1;
+
+    const wallExpanded = state.expandedRecapWallYears.has(rec.year);
+    const wallItems = wallExpanded ? completedList : completedList.slice(0, 12);
+
+    bodyEl.innerHTML = `
+      <div class="yearly-hero-grid">
+        <div class="yearly-hero-card">
+          <div class="yearly-hero-top">
+            <div class="yearly-hero-user">
+              <img class="yearly-hero-avatar" src="${esc(gamerAvatar)}" alt="" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+              <div>
+                <div style="font-weight:800;font-size:15px;">${esc(gamerName)}</div>
+                <div style="font-size:11.5px;color:var(--text-muted);">${zh ? `Xbox 成就猎人 · ${rec.year} 年度战绩` : `Xbox Achievement Hunter · ${rec.year} Recap`}</div>
+              </div>
+            </div>
+            <div class="yearly-hero-badge">My ${rec.year} on Xbox</div>
+          </div>
+
+          <div class="yearly-bento-grid">
+            <div class="yearly-bento-cell is-gs">
+              <div class="yearly-bento-label">${zh ? '年度获得成就点数' : 'Gamerscore Earned'}</div>
+              <div class="yearly-bento-value emerald">${Number(rec.gamerscoreEarned || 0).toLocaleString()} G</div>
+              <div class="yearly-bento-note">${zh ? `共活跃于 ${rec.gamesPlayedCount || 0} 款游戏` : `Across ${rec.gamesPlayedCount || 0} games played`}</div>
+            </div>
+
+            <div class="yearly-bento-cell">
+              <div class="yearly-bento-label">${zh ? '年度达成神话全成就' : 'Mythics Completed'}</div>
+              <div class="yearly-bento-value gold">${mythicIconSvg(22)}<span>${rec.mythicsCompleted || 0}</span></div>
+              ${coverPreview.length > 0 ? `
+                <div class="yearly-cover-strip">
+                  ${coverPreview.map((g) => `<img class="yearly-cover-mini" data-open-game="${esc(g.titleId)}" src="${esc(g.displayImage || 'app-icon.png')}" title="${esc(zh ? (g.nameZh || g.nameEn) : (g.nameEn || g.nameZh))}" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />`).join('')}
+                  ${extraCovers > 0 ? `<span class="yearly-cover-more">+${extraCovers}</span>` : ''}
+                </div>
+              ` : `<div class="yearly-bento-note">${zh ? '该年暂无 100% 记录' : 'No completions recorded'}</div>`}
+            </div>
+
+            <div class="yearly-bento-cell">
+              <div class="yearly-bento-label">${zh ? '年度解锁成就数' : 'Achievements Unlocked'}</div>
+              <div class="yearly-bento-value">${Number(rec.achievementsUnlocked || 0).toLocaleString()} 🏆</div>
+              <div class="yearly-mini-bars">
+                ${monthsArr.map((c, idx) => {
+                  const h = c > 0 ? Math.max(14, Math.round((c / maxM) * 100)) : 8;
+                  const isPeak = (idx + 1) === rec.busiestMonth && c > 0;
+                  return `<div class="yearly-mini-col ${isPeak ? 'is-peak' : ''}" title="${esc(formatMonthName(idx + 1, zh))}: ${c}">
+                    <div class="yearly-mini-fill" style="height:${h}%;opacity:${c > 0 ? 1 : 0.2}"></div>
+                    <span class="yearly-mini-lbl">${monthShortLabels[idx]}</span>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="yearly-bento-cell">
+              <div class="yearly-bento-label">${zh ? '年度游玩时长' : 'Playtime Logged'}</div>
+              <div class="yearly-bento-value">⏱️ ${yearHours.toLocaleString()} ${zh ? '小时' : 'hrs'}</div>
+              <div class="yearly-bento-note" title="${zh ? 'Xbox 接口仅提供单游戏累计总时长，此处按当年活跃或达成全成就的游戏汇总' : 'Aggregated from games completed or last played in this year'}">${zh ? '按当年活跃/全成就游戏累计时长统计' : 'From games active/completed this year'}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="yearly-highlights-grid">
+          <div class="yearly-highlight-tile">
+            <div class="yearly-hl-kicker">🔥 ${zh ? '最肝月份' : 'Busiest Month'}</div>
+            <div class="yearly-hl-big">${esc(formatMonthName(rec.busiestMonth, zh))}</div>
+            <div class="yearly-hl-sub">${rec.busiestMonthCount > 0 ? (zh ? `单月狂解 ${rec.busiestMonthCount} 个成就` : `${rec.busiestMonthCount} achievements unlocked`) : '--'}</div>
+          </div>
+
+          <div class="yearly-highlight-tile">
+            <div class="yearly-hl-kicker">⚡ ${zh ? '最长连续解锁' : 'Longest Streak'}</div>
+            <div class="yearly-hl-big">${rec.longestStreakDays || 0} ${zh ? '天' : 'days'}</div>
+            <div class="yearly-hl-sub">${zh ? '连续每日不断档解锁成就纪录' : 'Consecutive days with unlocks'}</div>
+          </div>
+
+          <div class="yearly-highlight-tile ${rarest ? 'clickable' : ''}" ${rarest ? `data-open-game="${esc(rarest.titleId)}"` : ''}>
+            <div class="yearly-hl-kicker">💎 ${zh ? '年度最稀有成就' : 'Rarest Unlock'}</div>
+            <div class="yearly-hl-big">${rarest ? `${Number(rarest.rarityPercentage || 0).toFixed(2)}%` : '--'}</div>
+            ${rarest ? `
+              <div class="yearly-hl-game">
+                <img src="${esc(rarest.iconUrl || rarest.gameCoverImage || 'app-icon.png')}" alt="" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+                <div class="yearly-hl-sub"><strong>${esc(rarestName)}</strong><br/>${esc(rarestGame)}</div>
+              </div>
+            ` : `<div class="yearly-hl-sub">--</div>`}
+          </div>
+
+          <div class="yearly-highlight-tile ${topGs ? 'clickable' : ''}" ${topGs ? `data-open-game="${esc(topGs.titleId)}"` : ''}>
+            <div class="yearly-hl-kicker">🏆 ${zh ? '年度点数贡献王' : 'Top Gamerscore Game'}</div>
+            <div class="yearly-hl-big">${topGs ? `+${Number(topGs.gamerscoreEarnedInYear || 0).toLocaleString()} G` : '--'}</div>
+            ${topGs ? `
+              <div class="yearly-hl-game">
+                <img src="${esc(topGs.displayImage || 'app-icon.png')}" alt="" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+                <div class="yearly-hl-sub"><strong>${esc(topGsName)}</strong><br/>${zh ? `解锁 ${topGs.achievementsInYear} 个成就` : `${topGs.achievementsInYear} achievements`}</div>
+              </div>
+            ` : `<div class="yearly-hl-sub">--</div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="yearly-details-grid">
+        <div class="yearly-subpanel">
+          <h3>
+            <span>⏱️ ${zh ? `${rec.year} 游玩时长 Top 5` : `${rec.year} Most Played Top 5`}</span>
+            <span class="section-hint">${topPlayed.length} ${zh ? '款' : 'games'}</span>
+          </h3>
+          ${topPlayed.length === 0
+            ? `<div class="empty-state" style="padding:20px 8px;"><p>${zh ? '该年暂无时长记录' : 'No playtime recorded'}</p></div>`
+            : topPlayed.map((g, i) => {
+                const name = zh ? (g.nameZh || g.nameEn) : (g.nameEn || g.nameZh);
+                const pct = Math.max(5, Math.round(((g.minutesPlayed || 0) / maxTopMins) * 100));
+                return `
+                  <div class="timeline-row" data-open-game="${esc(g.titleId)}">
+                    <img class="timeline-icon" src="${esc(g.displayImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+                    <div class="timeline-info">
+                      <div class="timeline-ach">#${i + 1} ${esc(name)}</div>
+                      <div class="playtime-bar-mini"><div class="playtime-bar-mini-fill" style="width:${pct}%"></div></div>
+                    </div>
+                    <div class="timeline-right">
+                      <span style="font-size:12.5px;font-weight:700;color:var(--xbox-mint);">${esc(formatPlaytime(g.minutesPlayed, true))}</span>
+                      <span class="timeline-time">${g.isCompleted100 ? `${mythicIconSvg(11)} 100%` : `${Math.round(g.progressPercentage || 0)}%`}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+        </div>
+
+        <div class="yearly-subpanel">
+          <h3>
+            <span>${mythicIconSvg(15)} ${zh ? `${rec.year} 神话全成就封面墙` : `${rec.year} Mythic Trophy Wall`}</span>
+            <span class="section-hint">${completedList.length} ${zh ? '款' : 'Mythics'}</span>
+          </h3>
+          ${completedList.length === 0
+            ? `<div class="empty-state" style="padding:20px 8px;"><p>${zh ? '该年暂无全成就游戏' : 'No 100% games in this year'}</p></div>`
+            : `
+              <div class="yearly-wall-grid">
+                ${wallItems.map((g) => {
+                  const name = zh ? (g.nameZh || g.nameEn) : (g.nameEn || g.nameZh);
+                  return `
+                    <div class="yearly-wall-card" data-open-game="${esc(g.titleId)}" title="${esc(name)}">
+                      <div class="yearly-wall-thumb-wrap">
+                        <img src="${esc(g.displayImage || 'app-icon.png')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+                        <span class="yearly-wall-mythic-dot">${mythicIconSvg(12)}</span>
+                      </div>
+                      <div class="yearly-wall-name">${esc(name)}</div>
+                      <div class="yearly-wall-date">${esc(formatShortDate(g.completedAtUtc))}</div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              ${completedList.length > 12 ? `
+                <button class="btn btn-ghost btn-sm" data-toggle-wall-year="${rec.year}" style="align-self:center;margin-top:4px;">
+                  ${wallExpanded
+                    ? (zh ? '收起封面墙' : 'Show Less')
+                    : (zh ? `展开全部 ${completedList.length} 款神话游戏` : `Show All ${completedList.length} Mythics`)}
+                </button>
+              ` : ''}
+            `}
+        </div>
+      </div>
+    `;
+  }
+
+  async function exportYearlyRecapPng() {
+    const recaps = Array.isArray(state.statsOverview?.yearlyRecaps) ? state.statsOverview.yearlyRecaps : [];
+    const rec = recaps.find((r) => r.year === state.selectedRecapYear) || recaps[0];
+    if (!rec) return;
+
+    const zh = isZhUi();
+    const W = 1200;
+    const H = 680;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+
+    const drawMythicStar = (cx, cy, outerR, innerR) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerR);
+      ctx.lineTo(cx + innerR, cy - innerR);
+      ctx.lineTo(cx + outerR, cy);
+      ctx.lineTo(cx + innerR, cy + innerR);
+      ctx.lineTo(cx, cy + outerR);
+      ctx.lineTo(cx - innerR, cy + innerR);
+      ctx.lineTo(cx - outerR, cy);
+      ctx.lineTo(cx - innerR, cy - innerR);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+      grad.addColorStop(0, '#34d399');
+      grad.addColorStop(0.55, '#2ee679');
+      grad.addColorStop(1, '#facc15');
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0a1410');
+    bg.addColorStop(0.5, '#0e1d16');
+    bg.addColorStop(1, '#09110d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle radial emerald glow
+    const glow = ctx.createRadialGradient(260, 120, 20, 260, 120, 420);
+    glow.addColorStop(0, 'rgba(46, 230, 121, 0.16)');
+    glow.addColorStop(1, 'rgba(46, 230, 121, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer frame
+    roundRect(28, 28, W - 56, H - 56, 24);
+    ctx.strokeStyle = 'rgba(46, 230, 121, 0.32)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Header
+    const gamerName = state.profile?.modernGamertag || state.profile?.gamertag || 'Xbox Player';
+    drawMythicStar(84, 86, 20, 7);
+    ctx.fillStyle = '#e8f6ee';
+    ctx.font = 'bold 30px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(gamerName, 118, 84);
+    ctx.fillStyle = '#84a595';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? 'Xbox 成就猎人 · 年度战绩总结' : 'Xbox Achievement Hunter · Year in Review', 118, 108);
+
+    ctx.fillStyle = '#2ee679';
+    ctx.font = 'bold 34px "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`My ${rec.year} on Xbox`, W - 64, 96);
+    ctx.textAlign = 'left';
+
+    const drawCard = (x, y, w, h, highlight = false) => {
+      roundRect(x, y, w, h, 16);
+      ctx.fillStyle = 'rgba(17, 30, 24, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = highlight ? 'rgba(46, 230, 121, 0.55)' : 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = highlight ? 2 : 1;
+      ctx.stroke();
+    };
+
+    // Row 1: 3 Big Cards
+    drawCard(56, 146, 354, 190, true);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '16px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '年度获得成就点数' : 'Gamerscore Earned', 82, 184);
+    ctx.fillStyle = '#2ee679';
+    ctx.font = 'bold 50px "Segoe UI", sans-serif';
+    ctx.fillText(`${Number(rec.gamerscoreEarned || 0).toLocaleString()} G`, 82, 254);
+    ctx.fillStyle = '#a5c2b4';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? `活跃于 ${rec.gamesPlayedCount || 0} 款游戏` : `Across ${rec.gamesPlayedCount || 0} games played`, 82, 304);
+
+    drawCard(428, 146, 354, 190);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '16px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '年度神话全成就' : 'Mythics Completed', 454, 184);
+    drawMythicStar(474, 240, 22, 8);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 52px "Segoe UI", sans-serif';
+    ctx.fillText(`${rec.mythicsCompleted || 0}`, 510, 258);
+    ctx.fillStyle = '#a5c2b4';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    const hrs = Math.round((rec.estimatedMinutesPlayed || 0) / 60);
+    ctx.fillText(zh ? `累计游玩 ${hrs.toLocaleString()} 小时` : `${hrs.toLocaleString()} hours played`, 454, 304);
+
+    drawCard(800, 146, 344, 190);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '16px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '年度解锁成就数' : 'Achievements Unlocked', 826, 184);
+    ctx.fillStyle = '#e8f6ee';
+    ctx.font = 'bold 42px "Segoe UI", sans-serif';
+    ctx.fillText(`${Number(rec.achievementsUnlocked || 0).toLocaleString()}`, 826, 236);
+
+    // Mini 12-month bar chart inside card 3
+    const monthsArr = Array.isArray(rec.monthlyCounts) && rec.monthlyCounts.length === 12 ? rec.monthlyCounts : new Array(12).fill(0);
+    const maxM = Math.max(1, ...monthsArr);
+    for (let i = 0; i < 12; i++) {
+      const bx = 826 + i * 24.5;
+      const maxH = 54;
+      const bh = monthsArr[i] > 0 ? Math.max(6, Math.round((monthsArr[i] / maxM) * maxH)) : 4;
+      ctx.fillStyle = (i + 1) === rec.busiestMonth && monthsArr[i] > 0 ? '#2ee679' : (monthsArr[i] > 0 ? '#16a34a' : 'rgba(255,255,255,0.12)');
+      roundRect(bx, 312 - bh, 16, bh, 3);
+      ctx.fill();
+    }
+
+    // Row 2: 4 Highlight Cards
+    const truncate = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : (s || '--'));
+
+    drawCard(56, 358, 256, 215);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '🔥 最肝月份' : '🔥 Busiest Month', 78, 396);
+    ctx.fillStyle = '#2ee679';
+    ctx.font = 'bold 38px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(formatMonthName(rec.busiestMonth, zh), 78, 462);
+    ctx.fillStyle = '#a5c2b4';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? `单月解锁 ${rec.busiestMonthCount || 0} 个` : `${rec.busiestMonthCount || 0} unlocked`, 78, 520);
+
+    drawCard(330, 358, 256, 215);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '⚡ 最长连续解锁' : '⚡ Longest Streak', 352, 396);
+    ctx.fillStyle = '#2ee679';
+    ctx.font = 'bold 38px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(`${rec.longestStreakDays || 0} ${zh ? '天' : 'days'}`, 352, 462);
+    ctx.fillStyle = '#a5c2b4';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '连续每日解锁纪录' : 'Consecutive unlock days', 352, 520);
+
+    drawCard(604, 358, 260, 215);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '💎 年度最稀有成就' : '💎 Rarest Unlock', 626, 396);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 36px "Segoe UI", sans-serif';
+    ctx.fillText(rec.rarestUnlock ? `${Number(rec.rarestUnlock.rarityPercentage || 0).toFixed(2)}%` : '--', 626, 456);
+    ctx.fillStyle = '#e8f6ee';
+    ctx.font = 'bold 15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    const rName = rec.rarestUnlock ? (zh ? (rec.rarestUnlock.achNameZh || rec.rarestUnlock.achNameEn) : (rec.rarestUnlock.achNameEn || rec.rarestUnlock.achNameZh)) : '--';
+    const rGame = rec.rarestUnlock ? (zh ? (rec.rarestUnlock.gameNameZh || rec.rarestUnlock.gameNameEn) : (rec.rarestUnlock.gameNameEn || rec.rarestUnlock.gameNameZh)) : '';
+    ctx.fillText(truncate(rName, 16), 626, 502);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '13.5px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(truncate(rGame, 19), 626, 530);
+
+    drawCard(882, 358, 262, 215);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(zh ? '⏱️ 年度最肝游戏' : '⏱️ Most Played Game', 904, 396);
+    const tp = rec.topPlayedGames?.[0];
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 34px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(tp ? formatPlaytime(tp.minutesPlayed, true) : '--', 904, 456);
+    ctx.fillStyle = '#e8f6ee';
+    ctx.font = 'bold 15px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    const tpName = tp ? (zh ? (tp.nameZh || tp.nameEn) : (tp.nameEn || tp.nameZh)) : '--';
+    ctx.fillText(truncate(tpName, 16), 904, 502);
+    ctx.fillStyle = '#8ab09d';
+    ctx.font = '13.5px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(tp?.isCompleted100 ? (zh ? '✦ 已达成神话全成就' : '✦ Mythic Completed') : '', 904, 530);
+
+    // Footer watermark
+    ctx.fillStyle = '#5e7e6e';
+    ctx.font = '13.5px "Segoe UI", sans-serif';
+    ctx.fillText(`Generated by Xbox Achievement Hunter v${state.appVersion}`, 56, H - 52);
+    ctx.textAlign = 'right';
+    ctx.fillText('github.com/Mymumu/Xbox-Achievement-Hunter', W - 56, H - 52);
+    ctx.textAlign = 'left';
+
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const res = await invokeHost('saveRecapImage', {
+        fileName: `Xbox_Year_${rec.year}_${gamerName.replace(/[^a-zA-Z0-9_-]/g, '')}.png`,
+        dataUrl
+      });
+      showToast(zh ? `年度战绩图已保存：${res.fileName}` : `Saved recap PNG: ${res.fileName}`, 'success', 4000);
+    } catch (err) {
+      showToast(err.message, 'error', 4500);
     }
   }
 
@@ -2277,6 +2829,51 @@
 
     // Stats View actions
     $('refreshStatsBtn').addEventListener('click', () => loadAndRenderStats());
+    $('hydrateMissingStatsBtn')?.addEventListener('click', async () => {
+      const btn = $('hydrateMissingStatsBtn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = isZhUi() ? '⏳ 正在补齐未缓存游戏明细...' : '⏳ Caching missing games...';
+      try {
+        const res = await invokeHost('hydrateMissingStatsGames');
+        if (Array.isArray(res.games)) state.games = res.games;
+        if (res.stats) {
+          state.statsOverview = res.stats;
+          renderStatsDashboard(res.stats);
+        }
+        showToast(isZhUi() ? `已补齐 ${res.hydratedCount || 0} 款游戏的成就明细，历年统计已更新！` : `Cached ${res.hydratedCount || 0} games!`, 'success', 4000);
+      } catch (err) {
+        showToast(err.message, 'error', 4500);
+      } finally {
+        btn.disabled = false;
+        if (state.statsOverview) renderStatsDashboard(state.statsOverview);
+      }
+    });
+    $('statsShowcaseToggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-showcase]');
+      if (!btn) return;
+      state.statsShowcaseTab = btn.getAttribute('data-showcase') || 'rarest';
+      if (state.statsOverview) renderStatsShowcase(state.statsOverview);
+    });
+    $('yearlyPills')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-recap-year]');
+      if (!btn) return;
+      state.selectedRecapYear = Number(btn.getAttribute('data-recap-year'));
+      if (state.statsOverview) renderYearlyRecapSection(state.statsOverview);
+    });
+    $('yearlyRecapBody')?.addEventListener('click', (e) => {
+      const toggleBtn = e.target.closest('[data-toggle-wall-year]');
+      if (toggleBtn) {
+        const yr = Number(toggleBtn.getAttribute('data-toggle-wall-year'));
+        if (state.expandedRecapWallYears.has(yr)) state.expandedRecapWallYears.delete(yr);
+        else state.expandedRecapWallYears.add(yr);
+        if (state.statsOverview) renderYearlyRecapSection(state.statsOverview);
+        return;
+      }
+      const row = e.target.closest('[data-open-game]');
+      if (row) openGameDetail(row.getAttribute('data-open-game'), false);
+    });
+    $('exportYearPngBtn')?.addEventListener('click', () => exportYearlyRecapPng());
     $('exportMdBtn').addEventListener('click', async () => {
       try {
         const res = await invokeHost('exportReport', { format: 'md' });

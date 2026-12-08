@@ -28,7 +28,7 @@ public sealed class AppController
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.9.2";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.10.0";
         }
     }
 
@@ -71,6 +71,8 @@ public sealed class AppController
             "toggleIgnore" => ToggleIgnore(GetStringArg(payload, "titleId")),
             "markPreviouslyCompleted" => MarkPreviouslyCompleted(GetStringArg(payload, "titleId")),
             "getStatsOverview" => _cache.BuildStatsOverview(),
+            "hydrateMissingStatsGames" => await HydrateMissingStatsGamesAsync(),
+            "saveRecapImage" => SaveRecapImage(GetStringArg(payload, "fileName"), GetStringArg(payload, "dataUrl")),
             "exportReport" => ExportReport(GetStringArg(payload, "format")),
             "getTranslatorConfig" => _translatorConfig.GetPublicDto(),
             "saveTranslatorConfig" => _translatorConfig.SaveConfig(
@@ -607,6 +609,85 @@ public sealed class AppController
         catch { }
 
         return new { filePath = fullPath, fileName, content };
+    }
+
+    private object SaveRecapImage(string fileName, string dataUrl)
+    {
+        if (string.IsNullOrWhiteSpace(dataUrl))
+            throw new InvalidOperationException("图片数据为空。");
+
+        int comma = dataUrl.IndexOf(',');
+        string base64 = comma >= 0 ? dataUrl[(comma + 1)..] : dataUrl;
+        byte[] bytes = Convert.FromBase64String(base64);
+
+        var exportsDir = Path.Combine(_appDataDir, "exports");
+        Directory.CreateDirectory(exportsDir);
+        string safeName = string.IsNullOrWhiteSpace(fileName)
+            ? $"xbox_year_recap_{DateTime.Now:yyyyMMdd_HHmmss}.png"
+            : Path.GetFileName(fileName);
+        if (!safeName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            safeName += ".png";
+
+        var fullPath = Path.Combine(exportsDir, safeName);
+        File.WriteAllBytes(fullPath, bytes);
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{fullPath}\"",
+                UseShellExecute = true
+            });
+        }
+        catch { }
+
+        return new { filePath = fullPath, fileName = safeName };
+    }
+
+    private async Task<object> HydrateMissingStatsGamesAsync()
+    {
+        var doc = _cache.Snapshot();
+        var targets = doc.Games
+            .Where(g => !g.IsIgnored &&
+                        g.HasAchievements &&
+                        g.CurrentAchievements > 0 &&
+                        g.Achievements.Count == 0 &&
+                        !g.TitleId.StartsWith("store:", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(g => g.IsCompleted100)
+            .ThenByDescending(g => g.LastTimePlayedUtc)
+            .Take(40)
+            .ToList();
+
+        int hydrated = 0;
+        if (targets.Count > 0)
+        {
+            using var gate = new SemaphoreSlim(4, 4);
+            var tasks = targets.Select(async game =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    var fresh = await ExecuteWithAuthRetryAsync(
+                        s => _api.GetTitleAchievementsBilingualAsync(s.XAuthToken, s.Xuid, game.TitleId, game.IsXbox360));
+                    _cache.UpdateGameAchievements(game.TitleId, fresh);
+                    Interlocked.Increment(ref hydrated);
+                }
+                catch { }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+            await Task.WhenAll(tasks);
+        }
+
+        return new
+        {
+            hydratedCount = hydrated,
+            stats = _cache.BuildStatsOverview(),
+            games = _cache.GetGameSummaries()
+        };
     }
 
     private async Task<object> UninstallLocalGameAsync(string packageFullName)

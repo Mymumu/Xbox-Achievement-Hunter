@@ -306,14 +306,15 @@
       </div>
     </main>
 
-    <!-- Statistics & Unlock Timeline View -->
+    <!-- Statistics & Yearly Recap View -->
     <main id="statsView" class="library-view hidden">
       <section class="local-hero-bar">
         <div>
-          <h2 data-i18n="stats.title">📊 成就统计与解锁时间线</h2>
-          <p class="section-hint" data-i18n="stats.subtitle">基于本地缓存聚合你的全成就进度、总 Gamerscore、近 12 个月解锁趋势与最稀有成就展柜</p>
+          <h2 data-i18n="stats.title">📊 成就统计与年度总结</h2>
+          <p class="section-hint" data-i18n="stats.subtitle">聚合神话全成就荣誉榜、近 12 个月解锁趋势与历年 My Year on Xbox 年度战绩总结</p>
         </div>
         <div class="local-hero-actions">
+          <button id="hydrateMissingStatsBtn" class="btn btn-accent-soft btn-sm hidden">⚡ 补齐未缓存明细</button>
           <button id="exportMdBtn" class="btn btn-secondary btn-sm" data-i18n="stats.exportMd">📝 导出 Markdown</button>
           <button id="exportCsvBtn" class="btn btn-secondary btn-sm" data-i18n="stats.exportCsv">📑 导出 CSV</button>
           <button id="refreshStatsBtn" class="btn btn-primary btn-sm" data-i18n="stats.refreshBtn">🔄 刷新统计</button>
@@ -335,17 +336,39 @@
       <section class="stats-two-col">
         <div class="stats-panel">
           <div class="section-header" style="margin-bottom:12px;">
-            <h2 data-i18n="stats.timelineTitle">🕒 最近解锁成就时间线</h2>
+            <div class="section-title-group">
+              <h2 id="statsMythicHeading" data-i18n="stats.mythicTitle">✦ 神话全成就时间线</h2>
+              <span id="statsMythicCountHint" class="section-hint"></span>
+            </div>
           </div>
           <div id="statsTimelineList" class="timeline-list"></div>
         </div>
 
         <div class="stats-panel">
           <div class="section-header" style="margin-bottom:12px;">
-            <h2 data-i18n="stats.rarestTitle">💎 最稀有已解锁成就展柜</h2>
+            <h2 id="statsShowcaseHeading" data-i18n="stats.rarestTitle">💎 最稀有已解锁成就展柜</h2>
+            <div class="segmented-control" id="statsShowcaseToggle">
+              <button class="seg-btn active" data-showcase="rarest" data-i18n="stats.tabRarest">💎 最稀有</button>
+              <button class="seg-btn" data-showcase="playtime" data-i18n="stats.tabTopPlayed">⏱️ 历史时长</button>
+            </div>
           </div>
           <div id="statsRarestList" class="timeline-list"></div>
         </div>
+      </section>
+
+      <!-- Layer 3: Yearly Recap (My Year on Xbox) -->
+      <section class="stats-panel yearly-recap-section">
+        <div class="yearly-header-bar">
+          <div class="section-title-group">
+            <h2 data-i18n="stats.yearlyTitle">🗓️ 历年年度总结 · My Year on Xbox</h2>
+            <span class="section-hint" data-i18n="stats.yearlyHint">按年份回顾每一年的成就点数、神话全成就、最肝月份、最长连击与时长榜</span>
+          </div>
+          <div class="yearly-header-controls">
+            <div id="yearlyPills" class="yearly-pills"></div>
+            <button id="exportYearPngBtn" class="btn btn-accent-soft btn-sm" data-i18n="stats.exportYearPng">📸 导出年度战绩图</button>
+          </div>
+        </div>
+        <div id="yearlyRecapBody"></div>
       </section>
     </main>
 
@@ -457,7 +480,7 @@
         <div class="modal-header">
           <div style="display:flex;align-items:center;gap:10px;">
             <h3 data-i18n="settings.title">⚙️ 设置与缓存管理</h3>
-            <span id="settingsHeaderVersionBadge" class="version-pill">v1.9.2</span>
+            <span id="settingsHeaderVersionBadge" class="version-pill">v1.10.0</span>
           </div>
           <button id="closeSettingsBtn" class="icon-close">✕</button>
         </div>

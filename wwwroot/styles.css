@@ -2502,6 +2502,439 @@ html, body {
 .timeline-right { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .timeline-time { font-size: 11px; color: var(--text-muted); }
 
+/* Xbox Mythic Badge (four-point diamond emblem) */
+.mythic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(250, 204, 21, 0.16));
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.14);
+  white-space: nowrap;
+}
+
+:root[data-theme="light"] .mythic-pill {
+  background: linear-gradient(135deg, rgba(16, 124, 16, 0.12), rgba(217, 119, 6, 0.12));
+  color: #0e7a2b;
+  border-color: rgba(16, 124, 16, 0.36);
+  box-shadow: none;
+}
+
+.mythic-svg {
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
+.kpi-mythic-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-sub-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.playtime-bar-mini {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.playtime-bar-mini-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #107c10, #2ee679);
+}
+
+/* Layer 3: Yearly Recap (My Year on Xbox) */
+.yearly-recap-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.yearly-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.yearly-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.yearly-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.year-pill {
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.year-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.year-pill.active {
+  background: var(--xbox-mint-soft);
+  color: var(--xbox-mint);
+  border-color: var(--xbox-mint-border);
+}
+
+.yearly-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.yearly-hero-card {
+  background: var(--bg-panel-grad);
+  border: 1px solid var(--xbox-mint-border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.yearly-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.yearly-hero-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.yearly-hero-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--xbox-mint-border);
+}
+
+.yearly-hero-badge {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--xbox-mint);
+  letter-spacing: 0.2px;
+}
+
+.yearly-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.yearly-bento-cell {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.yearly-bento-cell.is-gs {
+  border-color: var(--xbox-mint-border);
+}
+
+.yearly-bento-value {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.yearly-bento-value.emerald {
+  color: var(--xbox-mint);
+}
+
+.yearly-bento-value.gold {
+  color: var(--gold);
+}
+
+.yearly-bento-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.yearly-bento-note {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.yearly-cover-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.yearly-cover-mini {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.yearly-cover-more {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.yearly-mini-bars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  align-items: end;
+  height: 44px;
+  margin-top: 4px;
+}
+
+.yearly-mini-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 2px;
+}
+
+.yearly-mini-fill {
+  width: 100%;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--xbox-mint);
+  min-height: 3px;
+}
+
+.yearly-mini-col.is-peak .yearly-mini-fill {
+  background: #2ee679;
+  box-shadow: 0 0 8px rgba(46, 230, 121, 0.45);
+}
+
+.yearly-mini-lbl {
+  font-size: 9px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.yearly-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.yearly-highlight-tile {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.yearly-highlight-tile.clickable {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.yearly-highlight-tile.clickable:hover {
+  border-color: var(--xbox-mint-border);
+  background: var(--bg-hover);
+}
+
+.yearly-hl-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.yearly-hl-big {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--xbox-mint);
+  line-height: 1.2;
+}
+
+.yearly-hl-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.yearly-hl-game {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.yearly-hl-game img {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.yearly-details-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.yearly-subpanel {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.yearly-subpanel h3 {
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yearly-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 9px;
+}
+
+.yearly-wall-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.yearly-wall-card:hover {
+  border-color: var(--xbox-mint-border);
+  transform: translateY(-2px);
+}
+
+.yearly-wall-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg-input);
+}
+
+.yearly-wall-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.yearly-wall-mythic-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(10, 22, 16, 0.86);
+  border: 1px solid rgba(52, 211, 153, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.yearly-wall-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yearly-wall-date {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
 /* ================================================================
    Portrait / Narrow Secondary Monitor Responsive Rules
    Ensures zero horizontal clipping on 720px-960px vertical screens!
@@ -2524,6 +2957,10 @@ html, body {
     gap: 14px;
   }
   .stats-two-col {
+    grid-template-columns: 1fr;
+  }
+  .yearly-hero-grid,
+  .yearly-details-grid {
     grid-template-columns: 1fr;
   }
   .profile-pill {

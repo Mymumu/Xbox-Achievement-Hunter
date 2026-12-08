@@ -250,11 +250,69 @@ public sealed class MonthlyActivityDto
     public int Count { get; set; }
 }
 
+public sealed class CompletedGameStatDto
+{
+    public string TitleId { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameZh { get; set; } = "";
+    public string DisplayImage { get; set; } = "";
+    public int TotalAchievements { get; set; }
+    public int TotalGamerscore { get; set; }
+    public int? MinutesPlayed { get; set; }
+    public string CompletedAtUtc { get; set; } = "";
+    public bool IsExactTimestamp { get; set; }
+    public bool IsMythic { get; set; } = true;
+}
+
+public sealed class TopPlayedGameDto
+{
+    public string TitleId { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameZh { get; set; } = "";
+    public string DisplayImage { get; set; } = "";
+    public int MinutesPlayed { get; set; }
+    public int CurrentGamerscore { get; set; }
+    public int TotalGamerscore { get; set; }
+    public double ProgressPercentage { get; set; }
+    public bool IsCompleted100 { get; set; }
+}
+
+public sealed class YearlyTopGameDto
+{
+    public string TitleId { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string NameZh { get; set; } = "";
+    public string DisplayImage { get; set; } = "";
+    public int GamerscoreEarnedInYear { get; set; }
+    public int AchievementsInYear { get; set; }
+    public bool IsCompleted100 { get; set; }
+}
+
+public sealed class YearlyRecapDto
+{
+    public int Year { get; set; }
+    public int GamerscoreEarned { get; set; }
+    public int AchievementsUnlocked { get; set; }
+    public int MythicsCompleted { get; set; }
+    public int GamesPlayedCount { get; set; }
+    public long EstimatedMinutesPlayed { get; set; }
+    public List<int> MonthlyCounts { get; set; } = new();
+    public int BusiestMonth { get; set; }
+    public int BusiestMonthCount { get; set; }
+    public int LongestStreakDays { get; set; }
+    public TimelineAchievementDto? RarestUnlock { get; set; }
+    public YearlyTopGameDto? TopGamerscoreGame { get; set; }
+    public List<TopPlayedGameDto> TopPlayedGames { get; set; } = new();
+    public List<CompletedGameStatDto> CompletedGames { get; set; } = new();
+}
+
 public sealed class StatsOverviewDto
 {
     public int TotalGames { get; set; }
     public int GamesWithAchievements { get; set; }
     public int PerfectGames { get; set; }
+    public int NextMythicMilestone { get; set; }
+    public int UncachedPlayedGamesCount { get; set; }
     public int InProgressGames { get; set; }
     public int IgnoredGames { get; set; }
     public int TotalGamerscore { get; set; }
@@ -266,6 +324,9 @@ public sealed class StatsOverviewDto
     public List<TimelineAchievementDto> RecentUnlocks { get; set; } = new();
     public List<TimelineAchievementDto> RarestUnlocks { get; set; } = new();
     public List<MonthlyActivityDto> MonthlyActivity { get; set; } = new();
+    public List<CompletedGameStatDto> CompletedTimeline { get; set; } = new();
+    public List<TopPlayedGameDto> TopPlayedAllTime { get; set; } = new();
+    public List<YearlyRecapDto> YearlyRecaps { get; set; } = new();
 }
 
 public sealed class StoreAccountEntry
@@ -293,7 +354,7 @@ public sealed class StoreAccountDto
 
 public sealed class AppBootstrapDto
 {
-    public string AppVersion { get; set; } = "1.9.2";
+    public string AppVersion { get; set; } = "1.10.0";
     public bool IsLoggedIn { get; set; }
     public bool HasStoreCollectionsAuth { get; set; }
     public bool NeedsStoreAuthForOwned { get; set; }
