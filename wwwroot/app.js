@@ -1800,7 +1800,7 @@
       state.returnTab = state.activeTab;
       state.savedScrollY[state.activeTab] = window.scrollY || 0;
       state.lastViewedTitleId = titleId;
-      state.lastViewedLocalId = localFallbackGame?.id || findInstalledMatchForGame(game)?.id || '';
+      state.lastViewedLocalId = fallbackLocal?.id || findInstalledMatchForGame(game)?.id || '';
     }
     state.activeGame = game;
     state.activeAchievements = [];
