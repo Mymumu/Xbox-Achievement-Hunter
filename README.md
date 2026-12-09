@@ -9,7 +9,7 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 
 一款专为 **Xbox / PC 成就党** 打造的轻量级开源 Windows 桌面成就追踪与多号游戏库管理工具（基于 .NET 9 WPF + WebView2，单文件绿色版仅约 2 MB，免安装双击即用）。
 
-👉 **[Download Latest Release / 下载最新版本 (v1.10.2)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
+👉 **[Download Latest Release / 下载最新版本 (v1.10.3)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
   <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
@@ -92,6 +92,7 @@ You can also test a custom `.json` pack without recompiling by dropping it into 
 
 Full detailed release notes are also available directly inside the app under **Settings → About & Changelog (`设置 → 关于与更新日志`)**:
 
+- **v1.10.3**: Smart dead-proxy auto-fallback (`ResilientHttpHandler`) — respects active system proxies while seamlessly falling back to direct connection when a stale loopback proxy (e.g. `127.0.0.1:10808`) refuses connections.
 - **v1.10.2**: Fixed root CSS scroll container (`window.scrollY` now works accurately when returning to Stats/Yearly Recap), aligned the default Mythic Trophy Wall to a clean 2×5 (10-game) grid matching the Top 5 panel height.
 - **v1.10.1**: Fixed historical year attribution for uncached completed games (prioritizes exact unlock timestamp -> `LastTimePlayedUtc`), and instantly preserves scroll position + focus highlight when returning to Stats / Yearly Recap.
 - **v1.10.0**: Major Stats Dashboard overhaul — **✦ Xbox Mythic 100% Completions Timeline** with custom Mythic emblem & milestone progress, All-Time Most Played Top 15 showcase toggle, full **My Year on Xbox Yearly Recaps** (Gamerscore, Mythics, 12-month mini chart, busiest month, longest streak, rarest unlock, Top 5 played, Mythic trophy wall), one-click missing detail hydration, and **Export Recap PNG**.

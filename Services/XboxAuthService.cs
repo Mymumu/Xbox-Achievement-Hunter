@@ -47,11 +47,7 @@ public sealed class XboxAuthService
         _sessionPath = Path.Combine(appDataDir, "session.dat");
         _storeSessionPath = Path.Combine(appDataDir, "store_session.dat");
         _storeAccountsPath = Path.Combine(appDataDir, "store_accounts.dat");
-        var handler = new HttpClientHandler
-        {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-        };
-        _http = new HttpClient(handler)
+        _http = new HttpClient(new ResilientHttpHandler())
         {
             Timeout = TimeSpan.FromSeconds(30)
         };

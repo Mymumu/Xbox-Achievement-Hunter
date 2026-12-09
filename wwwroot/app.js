@@ -33,7 +33,7 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.10.2',
+    appVersion: '1.10.3',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -723,6 +723,13 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '智能失效本地代理自动回退直连（解决 127.0.0.1 拒绝连接）',
+          items: [
+            '新增 ResilientHttpHandler 智能网络兜底：正常运行的系统代理（如 Clash / v2rayN）照常生效；若检测到本机残留的失效系统代理（如退出代理工具后遗留的 127.0.0.1:10808 导致目标计算机积极拒绝），自动无缝切换直连重试并缓存 60 秒，彻底避免登录和同步报错。'
+          ]
+        },
+        {
+          ver: 'v1.10.2',
           title: '彻底修复统计页返回滚动位置 · 封面墙两行对齐美化',
           items: [
             '定位并修复 WebView2 下 body 滚动容器导致 window.scrollY 恒为 0 的底层问题，从统计面板 / 年度总结点开游戏再按 Esc 返回后，严格停留在原来的滚动位置（并去掉统计页多余的脉冲聚焦框）。',
@@ -856,6 +863,13 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Smart Dead-Proxy Auto-Fallback to Direct Connection',
+          items: [
+            'Added ResilientHttpHandler: respects active system proxies (Clash / v2rayN) while automatically falling back to direct connections when a stale local loopback proxy (e.g. 127.0.0.1:10808) refuses connections.'
+          ]
+        },
+        {
+          ver: 'v1.10.2',
           title: 'Fix Scroll Container Position Restore & 2-Row Trophy Wall Alignment',
           items: [
             'Fixed the root CSS scroll-container issue where window.scrollY read 0 in WebView2, ensuring returning from game details to Stats / Yearly Recap restores the exact scroll position cleanly (without pulse highlight on Stats).',

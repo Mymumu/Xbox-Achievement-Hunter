@@ -15,18 +15,11 @@ public sealed class XboxApiService
 
     public XboxApiService()
     {
-        var handler = new HttpClientHandler
-        {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-        };
-        _http = new HttpClient(handler)
+        _http = new HttpClient(new ResilientHttpHandler())
         {
             Timeout = TimeSpan.FromSeconds(35)
         };
-        _translateHttp = new HttpClient(new HttpClientHandler
-        {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-        })
+        _translateHttp = new HttpClient(new ResilientHttpHandler())
         {
             Timeout = TimeSpan.FromSeconds(20)
         };
