@@ -39,14 +39,20 @@ jobs:
           dotnet workload install ios --skip-manifest-update
           dotnet workload list
 
-          # Match Xcode version exactly to the installed Microsoft.iOS.Sdk workload
-          if [ -d "/Applications/Xcode_26.0.app" ]; then
-            sudo xcode-select -s "/Applications/Xcode_26.0.app/Contents/Developer"
-          elif [ -d "/Applications/Xcode_26.0.1.app" ]; then
-            sudo xcode-select -s "/Applications/Xcode_26.0.1.app/Contents/Developer"
-          fi
+          # Match Xcode 26.0.x using the real (non-symlink) bundle path so xcrun/actool resolves SDKs cleanly
+          XCODE_APP=""
+          for candidate in "/Applications/Xcode_26.0.1.app" "/Applications/Xcode_26.0.0.app" "/Applications/Xcode_26.0.app"; do
+            if [ -d "$candidate" ]; then
+              XCODE_APP=$(cd -P "$candidate" && pwd)
+              break
+            fi
+          done
+          echo "Selected real Xcode bundle: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
           xcode-select -p
           xcodebuild -version
+          xcrun --find actool
 
       - name: Build unsigned iOS arm64 .app bundle
         run: |
