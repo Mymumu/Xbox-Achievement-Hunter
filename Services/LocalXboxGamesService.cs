@@ -1,3 +1,4 @@
+#if WINDOWS
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -595,3 +596,27 @@ public sealed class LocalXboxGamesService
         string PackageFamilyName,
         string RootFolder);
 }
+#else
+using XboxAchievementHunter.Models;
+
+namespace XboxAchievementHunter.Services;
+
+/// <summary>
+/// Non-Windows stub: local PC Xbox game scanning/launching is desktop-Windows only.
+/// </summary>
+public sealed class LocalXboxGamesService
+{
+    public LocalXboxGamesService(string uiAssetsDir) { }
+
+    public List<LocalInstalledGameDto> ScanInstalledGames() => new();
+
+    public static Task UninstallGameAsync(string packageFullName) =>
+        throw new PlatformNotSupportedException("当前平台不支持本地 PC 游戏卸载。");
+
+    public static void LaunchGame(string launchAumid, string? fallbackExePath = null) =>
+        throw new PlatformNotSupportedException("当前平台不支持本地 PC 游戏启动。");
+
+    public static void OpenInstallFolder(string installPath) =>
+        throw new PlatformNotSupportedException("当前平台不支持打开本地游戏目录。");
+}
+#endif

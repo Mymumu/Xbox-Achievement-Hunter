@@ -34,6 +34,8 @@
 
   const state = {
     appVersion: '1.10.3',
+    platform: window.__XAH_PLATFORM || 'windows',
+    supportsLocalGames: (window.__XAH_PLATFORM || 'windows') !== 'ios',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -92,7 +94,12 @@
     showSecrets: true,
     revealedSecrets: new Set(),
     isLoadingAch: false,
-    isTranslating: false
+    isTranslating: false,
+
+    // Remote Install to Console modal state
+    remoteInstallGame: null,
+    remoteInstallData: null,
+    isLoadingRemoteInstall: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -369,6 +376,7 @@
       await window.I18n.init(invokeHost);
       populateLanguageSelector();
       applyTheme(state.theme, true);
+      applyPlatformCapabilities();
 
       const statusEl = $('bootSplashStatus');
       if (statusEl) {
@@ -441,8 +449,54 @@
     $('translatorOpenAiFields').classList.toggle('hidden', provider !== 'openai_compat');
   }
 
+  function openStoreUrlForProductId(sid) {
+    if (!sid) return;
+    if (state.platform === 'ios') {
+      invokeHost('openUrl', { url: `https://www.xbox.com/games/store/-/${encodeURIComponent(sid)}` });
+    } else {
+      invokeHost('openUrl', { url: `ms-windows-store://pdp/?ProductId=${encodeURIComponent(sid)}` });
+    }
+  }
+
+  function applyPlatformCapabilities() {
+    const isIos = state.platform === 'ios';
+    const supportsLocal = !!state.supportsLocalGames;
+
+    document.body.classList.toggle('platform-ios', isIos);
+    document.body.classList.toggle('no-local-games', !supportsLocal);
+
+    const localNav = document.querySelector('#mainNavTabs .nav-tab[data-nav="local"]');
+    if (localNav) localNav.classList.toggle('hidden', !supportsLocal);
+
+    const installedPill = document.querySelector('#libraryFilterPills .pill[data-filter="installed"]');
+    if (installedPill) installedPill.classList.toggle('hidden', !supportsLocal);
+
+    if (!supportsLocal) {
+      $('loginLocalHint')?.classList.add('hidden');
+      if (state.activeTab === 'local') state.activeTab = 'tracker';
+      if (state.libraryFilter === 'installed') state.libraryFilter = 'all';
+    }
+
+    if (isIos) {
+      $('openLocalesDirBtn')?.classList.add('hidden');
+      $('openCacheDirBtn')?.classList.add('hidden');
+      const metaTip = document.querySelector('.meta-tip');
+      if (metaTip) {
+        metaTip.textContent = isZhUi()
+          ? '提示：点击游戏卡片查看双语成就详情与远程下载到主机'
+          : 'Tip: Tap any game to view bilingual achievements or remote install to console';
+      }
+    }
+  }
+
   function applyBootstrapData(data) {
     if (data.appVersion) state.appVersion = data.appVersion;
+    if (data.platform) state.platform = data.platform;
+    if (typeof data.supportsLocalGames === 'boolean') {
+      state.supportsLocalGames = data.supportsLocalGames;
+    }
+    applyPlatformCapabilities();
+
     state.isLoggedIn = !!data.isLoggedIn;
     state.hasStoreCollectionsAuth = !!data.hasStoreCollectionsAuth;
     state.needsStoreAuthForOwned = !!data.needsStoreAuthForOwned;
@@ -454,11 +508,11 @@
     state.cachePath = data.cachePath || '';
     state.games = Array.isArray(data.games) ? data.games : [];
     if (Array.isArray(data.installedGames)) {
-      state.installedGames = data.installedGames;
+      state.installedGames = state.supportsLocalGames ? data.installedGames : [];
     }
 
     $('navLocalCount').textContent = String(state.installedGames.length);
-    if (state.installedGames.length > 0) {
+    if (state.supportsLocalGames && state.installedGames.length > 0) {
       $('loginLocalHintText').textContent = t('login.localHint', { n: state.installedGames.length });
       $('loginLocalHint').classList.remove('hidden');
     } else {
@@ -468,12 +522,12 @@
     if (state.isLoggedIn || state.games.length > 0) {
       renderProfileAndHeader();
       renderLibraryAll();
-      renderLocalLibraryAll();
-      if (state.activeTab === 'local') showLocalGamesView();
+      if (state.supportsLocalGames) renderLocalLibraryAll();
+      if (state.supportsLocalGames && state.activeTab === 'local') showLocalGamesView();
       else if (state.activeTab === 'stats') showStatsView();
       else showLibraryView();
     } else {
-      if (state.activeTab === 'local') {
+      if (state.supportsLocalGames && state.activeTab === 'local') {
         renderLocalLibraryAll();
         showLocalGamesView();
       } else {
@@ -2597,17 +2651,227 @@
     $('detailIgnoreBtn').textContent = g.isIgnored ? t('detail.unignoreBtn') : t('detail.ignoreBtn');
     $('detailMark100Btn').classList.toggle('hidden', !inHistory || g.isCompleted100 || g.everCompleted100);
 
-    const installedMatch = findInstalledMatchForGame(g);
+    const installedMatch = state.supportsLocalGames ? findInstalledMatchForGame(g) : null;
     const launchBtn = $('detailLaunchBtn');
     const uninstallBtn = $('detailUninstallBtn');
+    const remoteInstallBtn = $('detailRemoteInstallBtn');
     const storeBtn = $('detailStoreBtn');
     launchBtn.classList.toggle('hidden', !installedMatch);
     launchBtn.dataset.localId = installedMatch ? installedMatch.id : '';
     uninstallBtn.classList.toggle('hidden', !installedMatch);
     uninstallBtn.dataset.localId = installedMatch ? installedMatch.id : '';
     const storeId = g.storeProductId || installedMatch?.storeId || '';
+    if (remoteInstallBtn) {
+      remoteInstallBtn.classList.toggle('hidden', !state.isLoggedIn);
+      remoteInstallBtn.dataset.storeId = storeId;
+    }
     storeBtn.classList.toggle('hidden', !storeId);
     storeBtn.dataset.storeId = storeId;
+  }
+
+  // --- Remote Install to Console / Client ---
+  function formatBytesShort(bytes) {
+    if (!bytes || bytes <= 0) return '0 GB';
+    const gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1000) return `${(gb / 1024).toFixed(2)} TB`;
+    return `${gb.toFixed(1)} GB`;
+  }
+
+  function formatConsoleTypeLabel(type) {
+    switch (type) {
+      case 'XboxSeriesX': return 'Xbox Series X';
+      case 'XboxSeriesS': return 'Xbox Series S';
+      case 'XboxOneX': return 'Xbox One X';
+      case 'XboxOneS': return 'Xbox One S';
+      case 'XboxOneSDigital': return 'Xbox One S All-Digital';
+      case 'XboxOne': return 'Xbox One';
+      default: return type || 'Xbox Console';
+    }
+  }
+
+  function formatConsolePowerPill(powerState) {
+    switch (powerState) {
+      case 'On': return { cls: 'power-on', text: t('remoteInstall.powerOn') };
+      case 'ConnectedStandby': return { cls: 'power-standby', text: t('remoteInstall.powerStandby') };
+      case 'Off': return { cls: 'power-off', text: t('remoteInstall.powerOff') };
+      case 'SystemUpdate': return { cls: 'power-standby', text: t('remoteInstall.powerUpdate') };
+      default: return { cls: 'power-off', text: t('remoteInstall.powerUnknown') };
+    }
+  }
+
+  async function openRemoteInstallModal(game) {
+    if (!state.isLoggedIn) {
+      showToast(t('remoteInstall.loginRequired'), 'error');
+      return;
+    }
+    if (!game) return;
+    state.remoteInstallGame = game;
+    state.remoteInstallData = null;
+
+    const titleText = getPrimaryGameTitle(game);
+    $('remoteInstallGameSub').textContent = titleText;
+    $('remoteInstallModal').classList.remove('hidden');
+    await loadRemoteInstallTargets();
+  }
+
+  async function loadRemoteInstallTargets() {
+    const game = state.remoteInstallGame;
+    if (!game || state.isLoadingRemoteInstall) return;
+
+    state.isLoadingRemoteInstall = true;
+    $('remoteInstallLoading').classList.remove('hidden');
+    $('remoteInstallErrorBox').classList.add('hidden');
+    $('remoteInstallProductMeta').classList.add('hidden');
+    $('remoteInstallConsolesList').innerHTML = '';
+
+    try {
+      const data = await invokeHost('getRemoteInstallTargets', {
+        titleId: game.titleId || '',
+        storeProductId: game.storeProductId || '',
+        pfn: game.pfn || '',
+        gameName: game.nameEn || game.nameZh || ''
+      });
+      state.remoteInstallData = data;
+
+      // Sync newly resolved StoreProductId back into activeGame & detailStoreBtn
+      if (data.storeProductId) {
+        if (state.activeGame && state.activeGame.titleId === game.titleId) {
+          state.activeGame.storeProductId = data.storeProductId;
+          const storeBtn = $('detailStoreBtn');
+          if (storeBtn) {
+            storeBtn.dataset.storeId = data.storeProductId;
+            storeBtn.classList.remove('hidden');
+          }
+        }
+        const idx = state.games.findIndex((x) => x.titleId === game.titleId);
+        if (idx >= 0 && !state.games[idx].storeProductId) {
+          state.games[idx].storeProductId = data.storeProductId;
+        }
+      }
+
+      renderRemoteInstallTargets();
+    } catch (err) {
+      const errBox = $('remoteInstallErrorBox');
+      errBox.textContent = err.message || 'Failed to load consoles';
+      errBox.classList.remove('hidden');
+    } finally {
+      state.isLoadingRemoteInstall = false;
+      $('remoteInstallLoading').classList.add('hidden');
+    }
+  }
+
+  function renderRemoteInstallTargets() {
+    const data = state.remoteInstallData;
+    if (!data) return;
+
+    const metaEl = $('remoteInstallProductMeta');
+    const errBox = $('remoteInstallErrorBox');
+    const listEl = $('remoteInstallConsolesList');
+
+    if (data.storeProductId) {
+      metaEl.textContent = t('remoteInstall.productIdTag', { id: data.storeProductId });
+      metaEl.classList.remove('hidden');
+    } else {
+      metaEl.textContent = t('remoteInstall.noProductId');
+      metaEl.classList.remove('hidden');
+    }
+
+    if (data.consoleListError) {
+      errBox.textContent = data.consoleListError;
+      errBox.classList.remove('hidden');
+    } else {
+      errBox.classList.add('hidden');
+    }
+
+    const consoles = Array.isArray(data.consoles) ? data.consoles : [];
+    if (consoles.length === 0) {
+      listEl.innerHTML = `
+        <div class="remote-empty-card">
+          <div class="remote-empty-icon">🎮</div>
+          <strong>${esc(t('remoteInstall.noConsolesTitle'))}</strong>
+          <p>${esc(t('remoteInstall.noConsolesDesc'))}</p>
+        </div>
+      `;
+      return;
+    }
+
+    const canSend = !!data.storeProductId;
+    listEl.innerHTML = consoles.map((c) => {
+      const pwr = formatConsolePowerPill(c.powerState);
+      const modelLabel = formatConsoleTypeLabel(c.consoleType);
+      const defaultDrive = (c.storageDevices || []).find((d) => d.isDefault) || (c.storageDevices || [])[0];
+      const storageHtml = defaultDrive && defaultDrive.totalSpaceBytes > 0
+        ? `<div class="console-storage">💾 ${esc(defaultDrive.storageDeviceName || 'Internal')} · ${esc(t('remoteInstall.freeSpace', {
+            free: formatBytesShort(defaultDrive.freeSpaceBytes),
+            total: formatBytesShort(defaultDrive.totalSpaceBytes)
+          }))}</div>`
+        : '';
+      const disabledWarn = !c.remoteManagementEnabled
+        ? `<div class="console-warn">${esc(t('remoteInstall.remoteDisabled'))}</div>`
+        : '';
+      const installedBadge = c.isGameInstalled
+        ? `<span class="console-pill installed">${esc(t('remoteInstall.installedBadge'))}</span>`
+        : '';
+      const btnText = c.isGameInstalled ? t('remoteInstall.reinstallBtn') : t('remoteInstall.installBtn');
+      const btnDisabled = !canSend || !c.remoteManagementEnabled;
+
+      return `
+        <div class="console-card">
+          <div class="console-card-main">
+            <div class="console-title-row">
+              <span class="console-icon">🎮</span>
+              <strong>${esc(c.name || modelLabel)}</strong>
+              <span class="console-model">${esc(modelLabel)}</span>
+            </div>
+            <div class="console-pills">
+              <span class="console-pill ${pwr.cls}">${esc(pwr.text)}</span>
+              ${installedBadge}
+            </div>
+            ${storageHtml}
+            ${disabledWarn}
+          </div>
+          <div class="console-card-action">
+            <button
+              class="btn ${c.isGameInstalled ? 'btn-secondary' : 'btn-primary'} btn-sm"
+              data-remote-install-console="${esc(c.id)}"
+              data-remote-install-name="${esc(c.name || modelLabel)}"
+              ${btnDisabled ? 'disabled' : ''}>
+              ${esc(btnText)}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function handleSendRemoteInstall(consoleId, consoleName, btnEl) {
+    const data = state.remoteInstallData;
+    const game = state.remoteInstallGame;
+    if (!data || !game || !consoleId) return;
+
+    const origText = btnEl.textContent;
+    btnEl.disabled = true;
+    btnEl.textContent = t('remoteInstall.installing');
+    try {
+      const res = await invokeHost('remoteInstallToConsole', {
+        consoleId,
+        consoleName,
+        productId: data.storeProductId || '',
+        titleId: game.titleId || ''
+      });
+      if (res && res.ok) {
+        showToast(t('remoteInstall.sentOk', { name: consoleName }), 'success', 5000);
+        btnEl.textContent = '✅ 已推送';
+      } else {
+        showToast((res && res.message) || 'Remote install failed', 'error', 6000);
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+    } catch (err) {
+      showToast(err.message || 'Remote install failed', 'error', 6000);
+      btnEl.disabled = false;
+      btnEl.textContent = origText;
+    }
   }
 
   function updateLangButtonsUi() {
@@ -3304,7 +3568,7 @@
         else if (action === 'store') {
           const gObj = tid ? state.games.find((x) => x.titleId === tid) : null;
           const sid = gObj?.storeProductId || loc?.storeId || '';
-          if (sid) invokeHost('openUrl', { url: `ms-windows-store://pdp/?ProductId=${encodeURIComponent(sid)}` });
+          openStoreUrlForProductId(sid);
         }
         else if (action === 'watch' && tid) await toggleGameWatchlist(tid);
         else if (action === 'ignore' && tid) await toggleGameIgnore(tid);
@@ -3350,7 +3614,32 @@
     });
     $('detailStoreBtn').addEventListener('click', () => {
       const sid = $('detailStoreBtn').dataset.storeId || '';
-      if (sid) invokeHost('openUrl', { url: `ms-windows-store://pdp/?ProductId=${encodeURIComponent(sid)}` });
+      openStoreUrlForProductId(sid);
+    });
+    $('detailRemoteInstallBtn')?.addEventListener('click', () => {
+      if (state.activeGame) openRemoteInstallModal(state.activeGame);
+    });
+    $('closeRemoteInstallBtn')?.addEventListener('click', () => {
+      $('remoteInstallModal').classList.add('hidden');
+    });
+    $('remoteInstallModal')?.addEventListener('click', (e) => {
+      if (e.target === $('remoteInstallModal')) $('remoteInstallModal').classList.add('hidden');
+    });
+    $('remoteInstallRefreshBtn')?.addEventListener('click', () => loadRemoteInstallTargets());
+    $('remoteInstallWebStoreBtn')?.addEventListener('click', () => {
+      const url = state.remoteInstallData?.storeWebUrl
+        || (state.activeGame?.storeProductId
+          ? `https://www.xbox.com/games/store/-/${encodeURIComponent(state.activeGame.storeProductId)}`
+          : `https://www.xbox.com/search?q=${encodeURIComponent(state.activeGame?.nameEn || state.activeGame?.nameZh || '')}`);
+      invokeHost('openUrl', { url });
+    });
+    $('remoteInstallConsolesList')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remote-install-console]');
+      if (!btn || btn.disabled) return;
+      handleSendRemoteInstall(
+        btn.getAttribute('data-remote-install-console') || '',
+        btn.getAttribute('data-remote-install-name') || 'Xbox',
+        btn);
     });
     $('detailRefreshBtn').addEventListener('click', () => {
       if (state.activeGame) openGameDetail(state.activeGame.titleId, true);
@@ -3525,7 +3814,9 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         hideContextMenu();
-        if (!$('settingsModal').classList.contains('hidden')) {
+        if ($('remoteInstallModal') && !$('remoteInstallModal').classList.contains('hidden')) {
+          $('remoteInstallModal').classList.add('hidden');
+        } else if (!$('settingsModal').classList.contains('hidden')) {
           $('settingsModal').classList.add('hidden');
         } else if (!$('detailView').classList.contains('hidden')) {
           returnFromDetailView();

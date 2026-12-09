@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Xbox 成就猎人</title>
   <script>
     try { document.documentElement.dataset.theme = localStorage.getItem('xah_theme') === 'light' ? 'light' : 'dark'; } catch {}
@@ -379,6 +379,7 @@
         <div class="detail-nav-actions">
           <button id="detailLaunchBtn" class="btn btn-primary hidden" data-i18n="detail.launchBtn">▶ 启动游戏</button>
           <button id="detailUninstallBtn" class="btn btn-danger-soft hidden" data-i18n="detail.uninstallBtn">🗑️ 卸载</button>
+          <button id="detailRemoteInstallBtn" class="btn btn-accent-soft hidden" data-i18n="detail.remoteInstallBtn">📲 下载到主机</button>
           <button id="detailStoreBtn" class="btn btn-ghost hidden" data-i18n="detail.storeBtn">🛒 微软商店</button>
           <button id="detailWatchlistBtn" class="btn btn-ghost">☆ 重点监控</button>
           <button id="detailIgnoreBtn" class="btn btn-ghost">🚫 忽略</button>
@@ -593,6 +594,35 @@
 
           <!-- Tab 3: About & Changelog -->
           <div id="settingsTabAbout" class="settings-tab-panel hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Remote Install to Console / Client Modal -->
+    <div id="remoteInstallModal" class="modal-backdrop hidden">
+      <div class="modal-card remote-install-modal">
+        <div class="modal-header">
+          <div>
+            <h3 data-i18n="remoteInstall.title">📲 下载到客户端 / Xbox 主机</h3>
+            <p id="remoteInstallGameSub" class="remote-install-sub">--</p>
+          </div>
+          <button id="closeRemoteInstallBtn" class="icon-close">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div id="remoteInstallLoading" class="loading-box hidden">
+            <div class="spinner"></div>
+            <span data-i18n="remoteInstall.loading">正在获取已关联的 Xbox 主机与存储信息...</span>
+          </div>
+
+          <div id="remoteInstallErrorBox" class="error-box hidden"></div>
+          <div id="remoteInstallProductMeta" class="remote-install-meta hidden"></div>
+          <div id="remoteInstallConsolesList" class="remote-install-list"></div>
+
+          <div class="remote-install-footer">
+            <button id="remoteInstallRefreshBtn" class="btn btn-ghost btn-sm" data-i18n="remoteInstall.refreshBtn">🔄 刷新设备列表</button>
+            <button id="remoteInstallWebStoreBtn" class="btn btn-secondary btn-sm" data-i18n="remoteInstall.webStoreBtn">🌐 在 Xbox 网页商店选择设备（支持 PC / 主机）</button>
+          </div>
         </div>
       </div>
     </div>

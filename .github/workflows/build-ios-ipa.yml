@@ -1,0 +1,83 @@
+name: Build iOS IPA (Unsigned Sideload)
+
+on:
+  push:
+    branches:
+      - main
+      - 'ios*'
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show macOS & Xcode environment
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Install .NET iOS workload
+        run: |
+          dotnet workload install ios
+          dotnet workload list
+
+      - name: Build unsigned iOS arm64 .app bundle
+        run: |
+          dotnet build XboxAchievementHunter.iOS/XboxAchievementHunter.iOS.csproj \
+            -f net9.0-ios \
+            -c Release \
+            -r ios-arm64 \
+            -p:EnableCodeSigning=false \
+            -p:CodesignRequireProvisioningProfile=false \
+            -p:_RequireCodeSigning=false \
+            -p:BuildIpa=false
+
+      - name: Package unsigned .ipa for sideloading
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find XboxAchievementHunter.iOS/bin/Release/net9.0-ios/ios-arm64 -maxdepth 3 -name "*.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: Could not find compiled .app bundle!"
+            find XboxAchievementHunter.iOS/bin -maxdepth 5
+            exit 1
+          fi
+          echo "Found .app bundle: $APP_PATH"
+
+          rm -rf ipa-stage XboxAchievementHunter-ios-unsigned.ipa
+          mkdir -p ipa-stage/Payload
+          cp -R "$APP_PATH" "ipa-stage/Payload/XboxAchievementHunter.app"
+          rm -rf "ipa-stage/Payload/XboxAchievementHunter.app/_CodeSignature"
+
+          (cd ipa-stage && zip -qry ../XboxAchievementHunter-ios-unsigned.ipa Payload)
+          ls -lh XboxAchievementHunter-ios-unsigned.ipa
+
+      - name: Upload unsigned iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XboxAchievementHunter-ios-unsigned-ipa
+          path: XboxAchievementHunter-ios-unsigned.ipa
+
+      - name: Attach iOS IPA to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: XboxAchievementHunter-ios-unsigned.ipa
+          generate_release_notes: true

@@ -25,6 +25,7 @@ public sealed class TranslatorConfigService
     public TranslatorConfigService(string appDataDir)
     {
         Directory.CreateDirectory(appDataDir);
+        DataProtectionHelper.Initialize(appDataDir);
         _configPath = Path.Combine(appDataDir, "translator_config.dat");
         _config = Load();
     }
@@ -107,7 +108,7 @@ public sealed class TranslatorConfigService
         {
             if (!File.Exists(_configPath)) return new TranslatorConfig();
             var encrypted = File.ReadAllBytes(_configPath);
-            var plain = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+            var plain = DataProtectionHelper.Unprotect(encrypted);
             var json = Encoding.UTF8.GetString(plain);
             return JsonSerializer.Deserialize<TranslatorConfig>(json, JsonOptions) ?? new TranslatorConfig();
         }
@@ -123,7 +124,7 @@ public sealed class TranslatorConfigService
         {
             var json = JsonSerializer.Serialize(cfg, JsonOptions);
             var plain = Encoding.UTF8.GetBytes(json);
-            var encrypted = ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
+            var encrypted = DataProtectionHelper.Protect(plain);
             var tmp = _configPath + ".tmp";
             File.WriteAllBytes(tmp, encrypted);
             File.Move(tmp, _configPath, overwrite: true);

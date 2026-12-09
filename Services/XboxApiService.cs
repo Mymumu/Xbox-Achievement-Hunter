@@ -1660,6 +1660,314 @@ public sealed class XboxApiService
         return fallback;
     }
 
+    public async Task<string?> ResolveStoreProductIdAsync(string? titleId, string? pfn, CancellationToken ct = default)
+    {
+        var lookups = new List<(string AltId, string Value)>();
+        if (!string.IsNullOrWhiteSpace(titleId) &&
+            !titleId.StartsWith("store:", StringComparison.OrdinalIgnoreCase) &&
+            long.TryParse(titleId.Trim(), out _))
+        {
+            lookups.Add(("XboxTitleId", titleId.Trim()));
+        }
+        if (!string.IsNullOrWhiteSpace(pfn))
+        {
+            lookups.Add(("PackageFamilyName", pfn.Trim()));
+        }
+
+        foreach (var (altId, value) in lookups)
+        {
+            try
+            {
+                var url = $"https://displaycatalog.mp.microsoft.com/v7.0/products/lookup?alternateId={Uri.EscapeDataString(altId)}&value={Uri.EscapeDataString(value)}&market=US&languages=en-US&fieldsTemplate=browse";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.Add("Accept", "application/json");
+                req.Headers.TryAddWithoutValidation("MS-CV", "XboxAchievementHunter.lookup.1");
+
+                using var resp = await _http.SendAsync(req, ct);
+                if (!resp.IsSuccessStatusCode) continue;
+
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("Products", out var products) &&
+                    products.ValueKind == JsonValueKind.Array &&
+                    products.GetArrayLength() > 0)
+                {
+                    foreach (var prod in products.EnumerateArray())
+                    {
+                        var pid = GetString(prod, "ProductId", "").Trim().ToUpperInvariant();
+                        if (!string.IsNullOrWhiteSpace(pid))
+                            return pid;
+                    }
+                }
+            }
+            catch
+            {
+                // Try next lookup key
+            }
+        }
+
+        return null;
+    }
+
+    public async Task<List<XboxConsoleDto>> GetRegisteredConsolesAsync(string xauth, CancellationToken ct = default)
+    {
+        const string url = "https://xccs.xboxlive.com/lists/devices?queryCurrentDevice=false&includeStorageDevices=true";
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("Authorization", xauth);
+        req.Headers.TryAddWithoutValidation("x-xbl-contract-version", "4");
+        req.Headers.TryAddWithoutValidation("skillplatform", "RemoteManagement");
+        req.Headers.Add("Accept", "application/json");
+        req.Headers.Add("Accept-Language", "en-US");
+
+        using var resp = await _http.SendAsync(req, ct);
+        if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+        {
+            throw new XboxUnauthorizedException($"XCCS 返回 {(int)resp.StatusCode}，需要刷新 Xbox 登录令牌。");
+        }
+
+        var body = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"获取 Xbox 主机列表失败 (HTTP {(int)resp.StatusCode})");
+        }
+
+        var consoles = new List<XboxConsoleDto>();
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("result", out var resultEl) || resultEl.ValueKind != JsonValueKind.Array)
+            return consoles;
+
+        foreach (var item in resultEl.EnumerateArray())
+        {
+            var id = GetString(item, "id", "");
+            if (string.IsNullOrWhiteSpace(id)) continue;
+
+            var dto = new XboxConsoleDto
+            {
+                Id = id,
+                Name = GetString(item, "name", "Xbox Console"),
+                ConsoleType = GetString(item, "consoleType", "Xbox"),
+                PowerState = GetString(item, "powerState", "Unknown"),
+                RemoteManagementEnabled = GetBool(item, "remoteManagementEnabled", false),
+                ConsoleStreamingEnabled = GetBool(item, "consoleStreamingEnabled", false)
+            };
+
+            if (item.TryGetProperty("storageDevices", out var drives) && drives.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var d in drives.EnumerateArray())
+                {
+                    dto.StorageDevices.Add(new XboxConsoleStorageDto
+                    {
+                        StorageDeviceId = GetString(d, "storageDeviceId", ""),
+                        StorageDeviceName = GetString(d, "storageDeviceName", "Internal"),
+                        IsDefault = GetBool(d, "isDefault", false),
+                        TotalSpaceBytes = GetLong(d, "totalSpaceBytes", 0),
+                        FreeSpaceBytes = GetLong(d, "freeSpaceBytes", 0)
+                    });
+                }
+            }
+
+            consoles.Add(dto);
+        }
+
+        return consoles;
+    }
+
+    public async Task<HashSet<string>> GetConsoleInstalledProductIdsAsync(string xauth, string consoleId, CancellationToken ct = default)
+    {
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(consoleId)) return installed;
+
+        try
+        {
+            var url = $"https://xccs.xboxlive.com/lists/installedApps?deviceId={Uri.EscapeDataString(consoleId)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("Authorization", xauth);
+            req.Headers.TryAddWithoutValidation("x-xbl-contract-version", "4");
+            req.Headers.TryAddWithoutValidation("skillplatform", "RemoteManagement");
+            req.Headers.Add("Accept", "application/json");
+
+            using var resp = await _http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return installed;
+
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("result", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var pkg in arr.EnumerateArray())
+                {
+                    var pid = GetString(pkg, "oneStoreProductId", "").Trim();
+                    if (!string.IsNullOrWhiteSpace(pid)) installed.Add(pid);
+                    var tid = GetString(pkg, "titleId", "").Trim();
+                    if (!string.IsNullOrWhiteSpace(tid) && tid != "0") installed.Add($"tid:{tid}");
+                }
+            }
+        }
+        catch
+        {
+            // Non-fatal: installed status badge is optional
+        }
+
+        return installed;
+    }
+
+    public async Task<RemoteInstallResultDto> SendRemoteInstallToConsoleAsync(
+        string xauth,
+        string consoleId,
+        string consoleName,
+        string productId,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(consoleId))
+            throw new InvalidOperationException("请选择目标 Xbox 主机。");
+        if (string.IsNullOrWhiteSpace(productId))
+            throw new InvalidOperationException("缺少该游戏的 Microsoft Store Product ID，无法发送远程安装指令。");
+
+        var sessionId = Guid.NewGuid().ToString("D");
+        var payload = new
+        {
+            destination = "Xbox",
+            type = "Shell",
+            command = "InstallPackages",
+            sessionId,
+            sourceId = "com.microsoft.smartglass",
+            parameters = new[]
+            {
+                new { bigCatIdList = productId.Trim().ToUpperInvariant() }
+            },
+            linkedXboxId = consoleId.Trim()
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://xccs.xboxlive.com/commands")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.TryAddWithoutValidation("Authorization", xauth);
+        req.Headers.TryAddWithoutValidation("x-xbl-contract-version", "4");
+        req.Headers.TryAddWithoutValidation("skillplatform", "RemoteManagement");
+        req.Headers.Add("Accept", "application/json");
+        req.Headers.Add("Accept-Language", "en-US");
+
+        using var resp = await _http.SendAsync(req, ct);
+        if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+        {
+            throw new XboxUnauthorizedException($"XCCS 返回 {(int)resp.StatusCode}，需要刷新 Xbox 登录令牌。");
+        }
+
+        var body = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"远程安装指令发送失败 (HTTP {(int)resp.StatusCode})");
+        }
+
+        string opId = "";
+        string errorCode = "OK";
+        string errorMessage = "";
+        string uiText = "";
+
+        using (var doc = JsonDocument.Parse(body))
+        {
+            var root = doc.RootElement;
+            opId = GetString(root, "opId", "");
+            uiText = GetString(root, "uiText", "");
+            if (root.TryGetProperty("status", out var statusEl) && statusEl.ValueKind == JsonValueKind.Object)
+            {
+                errorCode = GetString(statusEl, "errorCode", "OK");
+                errorMessage = GetString(statusEl, "errorMessage", "");
+            }
+        }
+
+        if (!string.Equals(errorCode, "OK", StringComparison.OrdinalIgnoreCase))
+        {
+            return new RemoteInstallResultDto
+            {
+                Ok = false,
+                ConsoleId = consoleId,
+                ConsoleName = consoleName,
+                ProductId = productId,
+                OpId = opId,
+                ErrorCode = errorCode,
+                OperationStatus = "Error",
+                Message = !string.IsNullOrWhiteSpace(errorMessage) ? errorMessage : $"主机返回错误：{errorCode}"
+            };
+        }
+
+        string opStatus = "Pending";
+        string opErrorCode = "";
+        if (!string.IsNullOrWhiteSpace(opId))
+        {
+            try
+            {
+                await Task.Delay(1200, ct);
+                using var opReq = new HttpRequestMessage(HttpMethod.Get, "https://xccs.xboxlive.com/opStatus");
+                opReq.Headers.TryAddWithoutValidation("Authorization", xauth);
+                opReq.Headers.TryAddWithoutValidation("x-xbl-contract-version", "3");
+                opReq.Headers.TryAddWithoutValidation("x-xbl-opId", opId);
+                opReq.Headers.TryAddWithoutValidation("x-xbl-deviceId", consoleId.Trim());
+                opReq.Headers.Add("Accept", "application/json");
+
+                using var opResp = await _http.SendAsync(opReq, ct);
+                if (opResp.IsSuccessStatusCode)
+                {
+                    var opBody = await opResp.Content.ReadAsStringAsync(ct);
+                    using var opDoc = JsonDocument.Parse(opBody);
+                    if (opDoc.RootElement.TryGetProperty("opStatusList", out var listEl) &&
+                        listEl.ValueKind == JsonValueKind.Array &&
+                        listEl.GetArrayLength() > 0)
+                    {
+                        var first = listEl[0];
+                        opStatus = GetString(first, "operationStatus", opStatus);
+                        opErrorCode = GetString(first, "xccsErrorCode", "");
+                    }
+                }
+            }
+            catch
+            {
+                // opStatus polling is best-effort; command was already accepted by XCCS
+            }
+        }
+
+        bool failedOp = string.Equals(opStatus, "Error", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(opStatus, "OffConsoleError", StringComparison.OrdinalIgnoreCase);
+
+        return new RemoteInstallResultDto
+        {
+            Ok = !failedOp,
+            ConsoleId = consoleId,
+            ConsoleName = consoleName,
+            ProductId = productId,
+            OpId = opId,
+            OperationStatus = opStatus,
+            ErrorCode = opErrorCode,
+            Message = failedOp
+                ? $"主机未能立即开始下载（{opStatus} {opErrorCode}），请确认主机已开启「远程功能」并处于睡眠或开机状态。"
+                : (!string.IsNullOrWhiteSpace(uiText) ? uiText : $"已向「{consoleName}」推送远程下载指令！")
+        };
+    }
+
+    private static bool GetBool(JsonElement el, string prop, bool fallback)
+    {
+        if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var v)) return fallback;
+        return v.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => fallback
+        };
+    }
+
+    private static long GetLong(JsonElement el, string prop, long fallback)
+    {
+        if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.Number)
+        {
+            if (v.TryGetInt64(out long l)) return l;
+            if (v.TryGetDouble(out double d)) return (long)d;
+        }
+        if (v.ValueKind == JsonValueKind.String && long.TryParse(v.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out long parsed))
+            return parsed;
+        return fallback;
+    }
+
     private static int ParseInt(string raw)
     {
         return int.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out int v) ? v : 0;

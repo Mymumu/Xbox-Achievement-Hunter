@@ -13,6 +13,7 @@
     <Product>Xbox 成就猎人 (Xbox Achievement Hunter)</Product>
     <Version>1.10.3</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <DefaultItemExcludes>$(DefaultItemExcludes);XboxAchievementHunter.iOS\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

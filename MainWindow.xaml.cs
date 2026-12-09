@@ -45,8 +45,43 @@ public partial class MainWindow : Window
             _uiAssetsDir,
             ShowInteractiveLoginAsync,
             OpenStoreInPrivateAuthWindow,
-            EmitEventToUi);
+            EmitEventToUi,
+            new PlatformHostOptions
+            {
+                Platform = "windows",
+                SupportsLocalGames = true,
+                OpenExternalUrl = OpenExternalUrl,
+                RevealOrShareFile = RevealFileInExplorer,
+                OpenFolder = OpenFolderInExplorer
+            });
         Loaded += OnLoaded;
+    }
+
+    private static void RevealFileInExplorer(string fullPath)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{fullPath}\"",
+                UseShellExecute = true
+            });
+        }
+        catch { }
+    }
+
+    private static void OpenFolderInExplorer(string folderPath)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = folderPath,
+                UseShellExecute = true
+            });
+        }
+        catch { }
     }
 
     private bool LoadIsDarkPreference()

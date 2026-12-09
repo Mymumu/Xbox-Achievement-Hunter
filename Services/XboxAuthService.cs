@@ -44,6 +44,7 @@ public sealed class XboxAuthService
     public XboxAuthService(string appDataDir)
     {
         Directory.CreateDirectory(appDataDir);
+        DataProtectionHelper.Initialize(appDataDir);
         _sessionPath = Path.Combine(appDataDir, "session.dat");
         _storeSessionPath = Path.Combine(appDataDir, "store_session.dat");
         _storeAccountsPath = Path.Combine(appDataDir, "store_accounts.dat");
@@ -796,7 +797,7 @@ public sealed class XboxAuthService
         {
             if (!File.Exists(path)) return null;
             byte[] enc = File.ReadAllBytes(path);
-            byte[] plain = ProtectedData.Unprotect(enc, null, DataProtectionScope.CurrentUser);
+            byte[] plain = DataProtectionHelper.Unprotect(enc);
             return Encoding.UTF8.GetString(plain);
         }
         catch { return null; }
@@ -805,7 +806,7 @@ public sealed class XboxAuthService
     private static void SaveProtectedString(string path, string value)
     {
         byte[] plain = Encoding.UTF8.GetBytes(value);
-        byte[] enc = ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
+        byte[] enc = DataProtectionHelper.Protect(plain);
         string tmp = path + ".tmp";
         File.WriteAllBytes(tmp, enc);
         File.Move(tmp, path, overwrite: true);
@@ -1069,7 +1070,7 @@ public sealed class XboxAuthService
         {
             if (!File.Exists(_sessionPath)) return null;
             byte[] encrypted = File.ReadAllBytes(_sessionPath);
-            byte[] plain = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+            byte[] plain = DataProtectionHelper.Unprotect(encrypted);
             string json = Encoding.UTF8.GetString(plain);
             return JsonSerializer.Deserialize<PersistedSession>(json, JsonOptions);
         }
@@ -1083,7 +1084,7 @@ public sealed class XboxAuthService
     {
         string json = JsonSerializer.Serialize(session, JsonOptions);
         byte[] plain = Encoding.UTF8.GetBytes(json);
-        byte[] encrypted = ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
+        byte[] encrypted = DataProtectionHelper.Protect(plain);
         string tmp = _sessionPath + ".tmp";
         File.WriteAllBytes(tmp, encrypted);
         File.Move(tmp, _sessionPath, overwrite: true);

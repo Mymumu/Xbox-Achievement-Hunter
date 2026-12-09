@@ -355,6 +355,8 @@ public sealed class StoreAccountDto
 public sealed class AppBootstrapDto
 {
     public string AppVersion { get; set; } = "1.10.3";
+    public string Platform { get; set; } = "windows";
+    public bool SupportsLocalGames { get; set; } = true;
     public bool IsLoggedIn { get; set; }
     public bool HasStoreCollectionsAuth { get; set; }
     public bool NeedsStoreAuthForOwned { get; set; }
@@ -366,4 +368,47 @@ public sealed class AppBootstrapDto
     public int OwnedUnplayedCount { get; set; }
     public List<GameSummaryDto> Games { get; set; } = new();
     public List<LocalInstalledGameDto> InstalledGames { get; set; } = new();
+}
+
+public sealed class XboxConsoleStorageDto
+{
+    public string StorageDeviceId { get; set; } = "";
+    public string StorageDeviceName { get; set; } = "";
+    public bool IsDefault { get; set; }
+    public long TotalSpaceBytes { get; set; }
+    public long FreeSpaceBytes { get; set; }
+}
+
+public sealed class XboxConsoleDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string ConsoleType { get; set; } = "";
+    public string PowerState { get; set; } = "Unknown";
+    public bool RemoteManagementEnabled { get; set; }
+    public bool ConsoleStreamingEnabled { get; set; }
+    public bool IsGameInstalled { get; set; }
+    public List<XboxConsoleStorageDto> StorageDevices { get; set; } = new();
+}
+
+public sealed class RemoteInstallTargetInfoDto
+{
+    public string TitleId { get; set; } = "";
+    public string StoreProductId { get; set; } = "";
+    public string GameName { get; set; } = "";
+    public string StoreWebUrl { get; set; } = "";
+    public List<XboxConsoleDto> Consoles { get; set; } = new();
+    public string? ConsoleListError { get; set; }
+}
+
+public sealed class RemoteInstallResultDto
+{
+    public bool Ok { get; set; }
+    public string ConsoleId { get; set; } = "";
+    public string ConsoleName { get; set; } = "";
+    public string ProductId { get; set; } = "";
+    public string OpId { get; set; } = "";
+    public string OperationStatus { get; set; } = "";
+    public string ErrorCode { get; set; } = "";
+    public string Message { get; set; } = "";
 }

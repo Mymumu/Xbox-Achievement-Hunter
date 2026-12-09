@@ -157,11 +157,13 @@ public sealed class LocaleService
             catch { }
         }
 
+#if WINDOWS
         Process.Start(new ProcessStartInfo
         {
             FileName = _customDir,
             UseShellExecute = true
         });
+#endif
     }
 
     private static void ScanFolder(string dir, bool isCustom, Dictionary<string, LocaleDescriptor> target)

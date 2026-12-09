@@ -1,10 +1,18 @@
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using XboxAchievementHunter.Models;
 
 namespace XboxAchievementHunter.Services;
+
+public sealed class PlatformHostOptions
+{
+    public string Platform { get; init; } = "windows";
+    public bool SupportsLocalGames { get; init; } = true;
+    public Action<string>? OpenExternalUrl { get; init; }
+    public Action<string>? RevealOrShareFile { get; init; }
+    public Action<string>? OpenFolder { get; init; }
+}
 
 public sealed class AppController
 {
@@ -16,6 +24,7 @@ public sealed class AppController
     private readonly Func<string, Task<(bool Success, string? Code, string? Error)>> _showLoginDialog;
     private readonly Func<string, string, string?, Action, Action> _openStoreAuthWindow;
     private readonly Action<string, object?> _emitEvent;
+    private readonly PlatformHostOptions _platform;
     private readonly string _appDataDir;
 
     private CancellationTokenSource? _hydrationCts;
@@ -37,9 +46,12 @@ public sealed class AppController
         string uiAssetsDir,
         Func<string, Task<(bool Success, string? Code, string? Error)>> showLoginDialog,
         Func<string, string, string?, Action, Action> openStoreAuthWindow,
-        Action<string, object?> emitEvent)
+        Action<string, object?> emitEvent,
+        PlatformHostOptions? platformOptions = null)
     {
         _appDataDir = appDataDir;
+        _platform = platformOptions ?? new PlatformHostOptions();
+        DataProtectionHelper.Initialize(appDataDir);
         _auth = new XboxAuthService(appDataDir);
         _api = new XboxApiService();
         _cache = new LocalCacheService(appDataDir);
@@ -83,7 +95,19 @@ public sealed class AppController
                 GetStringArg(payload, "model"),
                 GetStringArg(payload, "targetLang")),
             "hydrateRecentGames" => await HydrateRecentGamesAsync(GetIntArg(payload, "count", 10)),
-            "scanLocalGames" => await Task.Run(() => _localGames.ScanInstalledGames()),
+            "getRemoteInstallTargets" => await GetRemoteInstallTargetsAsync(
+                GetStringArg(payload, "titleId"),
+                GetStringArg(payload, "storeProductId"),
+                GetStringArg(payload, "pfn"),
+                GetStringArg(payload, "gameName")),
+            "remoteInstallToConsole" => await RemoteInstallToConsoleAsync(
+                GetStringArg(payload, "consoleId"),
+                GetStringArg(payload, "consoleName"),
+                GetStringArg(payload, "productId"),
+                GetStringArg(payload, "titleId")),
+            "scanLocalGames" => _platform.SupportsLocalGames
+                ? await Task.Run(() => _localGames.ScanInstalledGames())
+                : new List<LocalInstalledGameDto>(),
             "launchLocalGame" => LaunchLocalGame(GetStringArg(payload, "aumid"), GetStringArg(payload, "fallbackExe")),
             "uninstallLocalGame" => await UninstallLocalGameAsync(GetStringArg(payload, "packageFullName")),
             "openInstallFolder" => OpenInstallFolder(GetStringArg(payload, "installPath")),
@@ -96,13 +120,17 @@ public sealed class AppController
 
     private async Task<AppBootstrapDto> BootstrapAsync()
     {
-        var installedTask = Task.Run(() => _localGames.ScanInstalledGames());
+        var installedTask = _platform.SupportsLocalGames
+            ? Task.Run(() => _localGames.ScanInstalledGames())
+            : Task.FromResult(new List<LocalInstalledGameDto>());
         var session = _auth.CurrentSession;
         if (session == null)
         {
             return new AppBootstrapDto
             {
                 AppVersion = CurrentAppVersion,
+                Platform = _platform.Platform,
+                SupportsLocalGames = _platform.SupportsLocalGames,
                 IsLoggedIn = false,
                 CachePath = _appDataDir,
                 InstalledGames = await installedTask
@@ -159,6 +187,8 @@ public sealed class AppController
         return new AppBootstrapDto
         {
             AppVersion = CurrentAppVersion,
+            Platform = _platform.Platform,
+            SupportsLocalGames = _platform.SupportsLocalGames,
             IsLoggedIn = loggedIn,
             HasStoreCollectionsAuth = _auth.HasStoreCollectionsAuth,
             NeedsStoreAuthForOwned = _needsStoreAuthForOwned || (!_auth.HasStoreCollectionsAuth && !summaries.Any(g => g.IsOwned)),
@@ -399,11 +429,15 @@ public sealed class AppController
             StartBackgroundRecentHydration(8);
         }
 
-        var installedGames = await Task.Run(() => _localGames.ScanInstalledGames());
+        var installedGames = _platform.SupportsLocalGames
+            ? await Task.Run(() => _localGames.ScanInstalledGames())
+            : new List<LocalInstalledGameDto>();
         var summaries = _cache.GetGameSummaries();
         return new AppBootstrapDto
         {
             AppVersion = CurrentAppVersion,
+            Platform = _platform.Platform,
+            SupportsLocalGames = _platform.SupportsLocalGames,
             IsLoggedIn = true,
             HasStoreCollectionsAuth = _auth.HasStoreCollectionsAuth,
             NeedsStoreAuthForOwned = _needsStoreAuthForOwned && !summaries.Any(g => g.IsOwned),
@@ -597,16 +631,7 @@ public sealed class AppController
         var fullPath = Path.Combine(exportsDir, fileName);
         File.WriteAllText(fullPath, content, System.Text.Encoding.UTF8);
 
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = $"/select,\"{fullPath}\"",
-                UseShellExecute = true
-            });
-        }
-        catch { }
+        try { _platform.RevealOrShareFile?.Invoke(fullPath); } catch { }
 
         return new { filePath = fullPath, fileName, content };
     }
@@ -631,16 +656,7 @@ public sealed class AppController
         var fullPath = Path.Combine(exportsDir, safeName);
         File.WriteAllBytes(fullPath, bytes);
 
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = $"/select,\"{fullPath}\"",
-                UseShellExecute = true
-            });
-        }
-        catch { }
+        try { _platform.RevealOrShareFile?.Invoke(fullPath); } catch { }
 
         return new { filePath = fullPath, fileName = safeName };
     }
@@ -798,32 +814,137 @@ public sealed class AppController
         }
     }
 
+    private async Task<RemoteInstallTargetInfoDto> GetRemoteInstallTargetsAsync(
+        string titleId,
+        string storeProductId,
+        string pfn,
+        string gameName)
+    {
+        var cachedGame = !string.IsNullOrWhiteSpace(titleId) ? _cache.GetGame(titleId) : null;
+        string resolvedProductId = !string.IsNullOrWhiteSpace(storeProductId)
+            ? storeProductId.Trim().ToUpperInvariant()
+            : (cachedGame?.StoreProductId ?? "").Trim().ToUpperInvariant();
+        string effectivePfn = !string.IsNullOrWhiteSpace(pfn) ? pfn : (cachedGame?.Pfn ?? "");
+        string effectiveName = !string.IsNullOrWhiteSpace(gameName)
+            ? gameName
+            : (cachedGame?.NameZh ?? cachedGame?.NameEn ?? "");
+
+        var resolveTask = string.IsNullOrWhiteSpace(resolvedProductId)
+            ? _api.ResolveStoreProductIdAsync(titleId, effectivePfn)
+            : Task.FromResult<string?>(resolvedProductId);
+
+        List<XboxConsoleDto> consoles = new();
+        string? consoleError = null;
+        var consolesTask = Task.Run(async () =>
+        {
+            try
+            {
+                return await ExecuteWithAuthRetryAsync(s => _api.GetRegisteredConsolesAsync(s.XAuthToken));
+            }
+            catch (Exception ex)
+            {
+                consoleError = ex.Message;
+                return new List<XboxConsoleDto>();
+            }
+        });
+
+        await Task.WhenAll(resolveTask, consolesTask);
+        resolvedProductId = (resolveTask.Result ?? resolvedProductId ?? "").Trim().ToUpperInvariant();
+        consoles = consolesTask.Result;
+
+        if (!string.IsNullOrWhiteSpace(resolvedProductId) && !string.IsNullOrWhiteSpace(titleId))
+        {
+            _cache.UpdateGameStoreProductId(titleId, resolvedProductId);
+        }
+
+        // Best-effort check whether this game is already installed on each discovered console
+        if (consoles.Count > 0 && (!string.IsNullOrWhiteSpace(resolvedProductId) || !string.IsNullOrWhiteSpace(titleId)))
+        {
+            var checkTasks = consoles.Select(async c =>
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var installedSet = await ExecuteWithAuthRetryAsync(
+                        s => _api.GetConsoleInstalledProductIdsAsync(s.XAuthToken, c.Id, cts.Token),
+                        cts.Token);
+                    bool matched =
+                        (!string.IsNullOrWhiteSpace(resolvedProductId) && installedSet.Contains(resolvedProductId)) ||
+                        (!string.IsNullOrWhiteSpace(titleId) && installedSet.Contains($"tid:{titleId}"));
+                    c.IsGameInstalled = matched;
+                }
+                catch { }
+            });
+            await Task.WhenAll(checkTasks);
+        }
+
+        string storeWebUrl = !string.IsNullOrWhiteSpace(resolvedProductId)
+            ? $"https://www.xbox.com/games/store/-/{Uri.EscapeDataString(resolvedProductId)}"
+            : $"https://www.xbox.com/search?q={Uri.EscapeDataString(effectiveName)}";
+
+        return new RemoteInstallTargetInfoDto
+        {
+            TitleId = titleId,
+            StoreProductId = resolvedProductId,
+            GameName = effectiveName,
+            StoreWebUrl = storeWebUrl,
+            Consoles = consoles,
+            ConsoleListError = consoleError
+        };
+    }
+
+    private async Task<RemoteInstallResultDto> RemoteInstallToConsoleAsync(
+        string consoleId,
+        string consoleName,
+        string productId,
+        string titleId)
+    {
+        string effectiveProductId = (productId ?? "").Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(effectiveProductId) && !string.IsNullOrWhiteSpace(titleId))
+        {
+            var cached = _cache.GetGame(titleId);
+            effectiveProductId = (cached?.StoreProductId ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(effectiveProductId))
+            {
+                effectiveProductId = (await _api.ResolveStoreProductIdAsync(titleId, cached?.Pfn) ?? "").Trim().ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(effectiveProductId))
+                    _cache.UpdateGameStoreProductId(titleId, effectiveProductId);
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(effectiveProductId))
+            throw new InvalidOperationException("未能解析到该游戏的微软商店 Product ID，建议通过下方「Xbox 网页商店」手动选择设备安装。");
+
+        return await ExecuteWithAuthRetryAsync(s =>
+            _api.SendRemoteInstallToConsoleAsync(s.XAuthToken, consoleId, consoleName, effectiveProductId));
+    }
+
     private object LaunchLocalGame(string aumid, string fallbackExe)
     {
+        if (!_platform.SupportsLocalGames)
+            throw new PlatformNotSupportedException("当前平台不支持启动本地 PC 游戏。");
         LocalXboxGamesService.LaunchGame(aumid, fallbackExe);
         return new { ok = true };
     }
 
     private object OpenInstallFolder(string installPath)
     {
+        if (!_platform.SupportsLocalGames)
+            throw new PlatformNotSupportedException("当前平台不支持打开本地游戏目录。");
         LocalXboxGamesService.OpenInstallFolder(installPath);
         return new { ok = true };
     }
 
     private object OpenExternalUrl(string url)
     {
-        MainWindow.OpenExternalUrl(url);
+        _platform.OpenExternalUrl?.Invoke(url);
         return new { ok = true };
     }
 
     private object OpenCacheFolder()
     {
         Directory.CreateDirectory(_appDataDir);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = _appDataDir,
-            UseShellExecute = true
-        });
+        _platform.OpenFolder?.Invoke(_appDataDir);
         return new { ok = true };
     }
 

@@ -3047,3 +3047,262 @@ html, body {
     font-size: 9px;
   }
 }
+
+/* ================================================================
+   Remote Install to Console / Client Modal
+   ================================================================ */
+.remote-install-modal {
+  max-width: 560px;
+}
+
+.remote-install-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.remote-install-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  word-break: break-word;
+}
+
+.remote-install-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.console-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.console-card-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.console-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.console-title-row strong {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.console-model {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--bg-subtle-chip);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.console-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.console-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle-chip);
+  color: var(--text-secondary);
+}
+
+.console-pill.power-on {
+  color: var(--xbox-mint);
+}
+
+.console-pill.power-standby {
+  color: #60a5fa;
+}
+
+.console-pill.installed {
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--xbox-mint);
+}
+
+.console-storage {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.console-warn {
+  font-size: 11.5px;
+  color: #f59e0b;
+  line-height: 1.4;
+}
+
+.console-card-action {
+  flex-shrink: 0;
+}
+
+.remote-empty-card {
+  text-align: center;
+  padding: 22px 16px;
+  border-radius: 12px;
+  background: var(--bg-surface-2);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.remote-empty-icon {
+  font-size: 28px;
+}
+
+.remote-empty-card p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  max-width: 420px;
+}
+
+.remote-install-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* ================================================================
+   iOS / Mobile Safe-Area & Touch Optimizations
+   ================================================================ */
+body.platform-ios {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  overscroll-behavior-y: contain;
+}
+
+body.platform-ios .topbar {
+  padding-top: calc(10px + env(safe-area-inset-top));
+  padding-left: calc(12px + env(safe-area-inset-left));
+  padding-right: calc(12px + env(safe-area-inset-right));
+}
+
+body.platform-ios .library-view,
+body.platform-ios .detail-view,
+body.platform-ios .login-view {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  padding-left: calc(12px + env(safe-area-inset-left));
+  padding-right: calc(12px + env(safe-area-inset-right));
+}
+
+body.platform-ios .modal-backdrop {
+  padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom));
+}
+
+body.platform-ios .toast-stack {
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  right: 12px;
+  left: 12px;
+  max-width: none;
+}
+
+body.platform-ios .boot-splash {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (max-width: 600px) {
+  .filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-pills .pill {
+    flex-shrink: 0;
+  }
+  .toolbar-controls {
+    gap: 8px;
+  }
+  .toolbar-controls .search-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+  .toolbar-controls .select-input {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .games-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .detail-nav-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .detail-nav-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .detail-nav-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+  .ach-card {
+    padding: 12px;
+    gap: 10px;
+  }
+  .ach-icon-wrap,
+  .ach-icon,
+  .ach-icon-fallback {
+    width: 48px;
+    height: 48px;
+  }
+  .console-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .console-card-action .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .remote-install-footer .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .modal-card {
+    max-height: 86vh;
+  }
+}

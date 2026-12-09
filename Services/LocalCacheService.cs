@@ -1157,6 +1157,20 @@ public sealed class LocalCacheService
         }
     }
 
+    public void UpdateGameStoreProductId(string titleId, string productId)
+    {
+        if (string.IsNullOrWhiteSpace(titleId) || string.IsNullOrWhiteSpace(productId)) return;
+        lock (_lock)
+        {
+            var game = _doc.Games.FirstOrDefault(g => string.Equals(g.TitleId, titleId, StringComparison.OrdinalIgnoreCase));
+            if (game != null && string.IsNullOrWhiteSpace(game.StoreProductId))
+            {
+                game.StoreProductId = productId.Trim().ToUpperInvariant();
+                SaveUnlocked();
+            }
+        }
+    }
+
     public static GameSummaryDto ToSummaryDto(CachedGame g) => new()
     {
         TitleId = g.TitleId,

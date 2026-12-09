@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>ios-arm64;iossimulator-arm64</RuntimeIdentifiers>
+    <AssemblyName>XboxAchievementHunter</AssemblyName>
+    <RootNamespace>XboxAchievementHunter</RootNamespace>
+    <ApplicationTitle>Xbox 成就猎人</ApplicationTitle>
+    <ApplicationId>com.mymumu.xboxachievementhunter</ApplicationId>
+    <ApplicationDisplayVersion>1.10.3</ApplicationDisplayVersion>
+    <ApplicationVersion>11003</ApplicationVersion>
+    <Version>1.10.3</Version>
+    <XSAppIconAssets>Assets.xcassets/AppIcon.appiconset</XSAppIconAssets>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <MtouchLink>SdkOnly</MtouchLink>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <EnableCodeSigning Condition="'$(EnableCodeSigning)' == ''">false</EnableCodeSigning>
+    <CodesignRequireProvisioningProfile Condition="'$(CodesignRequireProvisioningProfile)' == ''">false</CodesignRequireProvisioningProfile>
+  </PropertyGroup>
+
+  <!-- Preserve all DTOs & reflection types used by System.Text.Json during iOS AOT/linking -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="XboxAchievementHunter" />
+  </ItemGroup>
+
+  <!-- Reuse shared cross-platform Models & Services from root project -->
+  <ItemGroup>
+    <Compile Include="..\Models\**\*.cs" Link="Models\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Embed shared web UI assets with the exact same logical names as Windows -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\Assets\app-icon.png" LogicalName="wwwroot.app-icon.png" />
+    <EmbeddedResource Include="..\wwwroot\index.html" LogicalName="wwwroot.index.html" />
+    <EmbeddedResource Include="..\wwwroot\styles.css" LogicalName="wwwroot.styles.css" />
+    <EmbeddedResource Include="..\wwwroot\i18n.js" LogicalName="wwwroot.i18n.js" />
+    <EmbeddedResource Include="..\wwwroot\app.js" LogicalName="wwwroot.app.js" />
+    <EmbeddedResource Include="..\wwwroot\locales\*.json" LogicalName="wwwroot.locales.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- App Icon Asset Catalog -->
+  <ItemGroup>
+    <ImageAsset Include="Assets.xcassets\**\*.json" />
+    <ImageAsset Include="Assets.xcassets\**\*.png" />
+  </ItemGroup>
+
+</Project>
