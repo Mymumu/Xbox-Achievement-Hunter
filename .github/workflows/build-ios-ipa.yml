@@ -23,20 +23,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show macOS & Xcode environment
+      - name: Select newest Xcode & inspect environment
         run: |
           sw_vers
+          echo "Installed Xcode bundles:"
+          ls -d /Applications/Xcode*.app || true
+          NEWEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Selecting: $NEWEST_XCODE"
+          sudo xcode-select -s "$NEWEST_XCODE/Contents/Developer"
           xcode-select -p
           xcodebuild -version
+          XCODE_MAJOR=$(xcodebuild -version | awk '/Xcode/{split($2,a,"."); print a[1]}')
+          echo "XCODE_MAJOR=$XCODE_MAJOR" >> "$GITHUB_ENV"
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.100'
 
-      - name: Install .NET iOS workload
+      - name: Install matching .NET iOS workload
         run: |
-          dotnet workload install ios
+          dotnet --list-sdks
+          if [ "${XCODE_MAJOR:-26}" -lt 27 ]; then
+            SDK10=$(dotnet --list-sdks | awk '/^10\.0\./{print $1}' | sort -V | head -n 1)
+            echo "Pinning global.json to .NET 10 SDK ($SDK10) for Xcode ${XCODE_MAJOR}.x"
+            printf '{"sdk":{"version":"%s","rollForward":"latestPatch"}}\n' "$SDK10" > global.json
+            dotnet --version
+            dotnet workload install ios --skip-manifest-update
+          else
+            dotnet workload install ios
+          fi
           dotnet workload list
 
       - name: Build unsigned iOS arm64 .app bundle
