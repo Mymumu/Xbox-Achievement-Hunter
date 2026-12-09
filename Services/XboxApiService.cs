@@ -1944,17 +1944,6 @@ public sealed class XboxApiService
         };
     }
 
-    private static bool GetBool(JsonElement el, string prop, bool fallback)
-    {
-        if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var v)) return fallback;
-        return v.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => fallback
-        };
-    }
-
     private static long GetLong(JsonElement el, string prop, long fallback)
     {
         if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var v)) return fallback;
