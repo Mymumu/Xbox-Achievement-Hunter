@@ -82,7 +82,7 @@ public sealed class MainViewController : UIViewController
         userContent.AddUserScript(new WKUserScript(
             new NSString(BuildBridgePolyfillScript()),
             WKUserScriptInjectionTime.AtDocumentStart,
-            forMainFrameOnly: false));
+            false));
 
         var config = new WKWebViewConfiguration
         {

@@ -72,7 +72,7 @@ public sealed class StoreAuthViewController : UIViewController
         {
             Text = _userCode,
             TextColor = UIColor.FromRGB(52, 211, 153),
-            Font = UIFont.MonospacedSystemFontOfSize(20f, UIFontWeight.Bold),
+            Font = UIFont.FromName("Menlo-Bold", 20f) ?? UIFont.BoldSystemFontOfSize(20f),
             TranslatesAutoresizingMaskIntoConstraints = false
         };
 
@@ -83,7 +83,8 @@ public sealed class StoreAuthViewController : UIViewController
         btnCfg.CornerStyle = UIButtonConfigurationCornerStyle.Medium;
         btnCfg.ContentInsets = new NSDirectionalEdgeInsets(6, 12, 6, 12);
 
-        _copyBtn = UIButton.FromConfiguration(btnCfg, null);
+        _copyBtn = UIButton.FromType(UIButtonType.System);
+        _copyBtn.Configuration = btnCfg;
         _copyBtn.TranslatesAutoresizingMaskIntoConstraints = false;
         _copyBtn.TouchUpInside += (_, _) =>
         {
