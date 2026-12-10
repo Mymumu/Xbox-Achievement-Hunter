@@ -78,6 +78,8 @@
     // Stats overview cache
     statsOverview: null,
     statsShowcaseTab: 'rarest', // rarest | playtime
+    mythicTimelineCollapsed: false,
+    rarestShowcaseCollapsed: false,
     selectedRecapYear: null,
     expandedRecapWallYears: new Set(),
 
@@ -410,6 +412,151 @@
     }
   }
 
+  function syncStatsCollapseButtons() {
+    const tlList = $('statsTimelineList');
+    const tlBtn = $('toggleMythicTimelineBtn');
+    if (tlList) tlList.classList.toggle('hidden', !!state.mythicTimelineCollapsed);
+    if (tlBtn) tlBtn.textContent = state.mythicTimelineCollapsed ? t('recent.expand') : t('recent.collapse');
+
+    const rlList = $('statsRarestList');
+    const rlBtn = $('toggleRarestShowcaseBtn');
+    if (rlList) rlList.classList.toggle('hidden', !!state.rarestShowcaseCollapsed);
+    if (rlBtn) rlBtn.textContent = state.rarestShowcaseCollapsed ? t('recent.expand') : t('recent.collapse');
+  }
+
+  function canSwipeBackNow() {
+    if ($('remoteInstallModal') && !$('remoteInstallModal').classList.contains('hidden')) return true;
+    if ($('settingsModal') && !$('settingsModal').classList.contains('hidden')) return true;
+    if ($('detailView') && !$('detailView').classList.contains('hidden')) return true;
+    if ($('statsView') && !$('statsView').classList.contains('hidden')) return true;
+    return false;
+  }
+
+  function performSwipeBackAction() {
+    hideContextMenu();
+    if ($('remoteInstallModal') && !$('remoteInstallModal').classList.contains('hidden')) {
+      $('remoteInstallModal').classList.add('hidden');
+      return;
+    }
+    if ($('settingsModal') && !$('settingsModal').classList.contains('hidden')) {
+      $('settingsModal').classList.add('hidden');
+      return;
+    }
+    if ($('detailView') && !$('detailView').classList.contains('hidden')) {
+      returnFromDetailView();
+      return;
+    }
+    if ($('statsView') && !$('statsView').classList.contains('hidden')) {
+      showLibraryView();
+    }
+  }
+
+  function isInsideHorizontalScroller(target) {
+    let el = target instanceof Element ? target : null;
+    while (el && el !== document.body) {
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.scrollWidth > el.clientWidth + 6) {
+        const style = window.getComputedStyle(el);
+        if (style.overflowX === 'auto' || style.overflowX === 'scroll') return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function initSwipeBackGesture() {
+    const indicator = $('swipeBackIndicator');
+    let tracking = false;
+    let decided = false;
+    let isSwipe = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let fromEdge = false;
+    let lastDx = 0;
+
+    function resetIndicator() {
+      if (!indicator) return;
+      indicator.classList.remove('visible', 'ready');
+      indicator.style.transform = '';
+      indicator.style.opacity = '';
+    }
+
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { tracking = false; resetIndicator(); return; }
+      if (!canSwipeBackNow()) { tracking = false; return; }
+      const touch = e.touches[0];
+      startX = touch.clientX;
+      startY = touch.clientY;
+      startTime = Date.now();
+      fromEdge = startX <= 48;
+      // Ignore horizontal scrollers unless user starts right at the left edge
+      if (!fromEdge && isInsideHorizontalScroller(e.target)) {
+        tracking = false;
+        return;
+      }
+      tracking = true;
+      decided = false;
+      isSwipe = false;
+      lastDx = 0;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      if (!decided) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        decided = true;
+        const ratio = fromEdge ? 1.35 : 1.9;
+        isSwipe = dx > 0 && dx > Math.abs(dy) * ratio;
+        if (!isSwipe) {
+          tracking = false;
+          resetIndicator();
+          return;
+        }
+      }
+
+      if (!isSwipe) return;
+      lastDx = Math.max(0, dx);
+      const threshold = fromEdge ? 68 : 92;
+      const progress = Math.min(1, lastDx / threshold);
+      if (indicator) {
+        indicator.classList.add('visible');
+        indicator.classList.toggle('ready', lastDx >= threshold);
+        const shift = Math.min(54, lastDx * 0.52);
+        indicator.style.transform = `translate3d(${shift - 44}px, -50%, 0)`;
+        indicator.style.opacity = String(Math.min(1, 0.25 + progress * 0.75));
+      }
+    }, { passive: true });
+
+    const finishSwipe = () => {
+      if (!tracking) return;
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = lastDx / elapsed;
+      const threshold = fromEdge ? 68 : 92;
+      const triggered = isSwipe && (lastDx >= threshold || (fromEdge && lastDx >= 44 && velocity >= 0.45));
+      tracking = false;
+      decided = false;
+      isSwipe = false;
+      lastDx = 0;
+      resetIndicator();
+      if (triggered) performSwipeBackAction();
+    };
+
+    document.addEventListener('touchend', finishSwipe, { passive: true });
+    document.addEventListener('touchcancel', () => {
+      tracking = false;
+      decided = false;
+      isSwipe = false;
+      lastDx = 0;
+      resetIndicator();
+    }, { passive: true });
+  }
+
   function populateLanguageSelector() {
     const sel = $('settingsLanguageSelect');
     if (!sel || !window.I18n) return;
@@ -480,6 +627,11 @@
     if (isIos) {
       $('openLocalesDirBtn')?.classList.add('hidden');
       $('openCacheDirBtn')?.classList.add('hidden');
+      $('quickFlipLangBtn')?.classList.add('hidden');
+      const backBtn = $('backToLibraryBtn');
+      if (backBtn) {
+        backBtn.textContent = isZhUi() ? '← 返回游戏库' : '← Back';
+      }
       const metaTip = document.querySelector('.meta-tip');
       if (metaTip) {
         metaTip.textContent = isZhUi()
@@ -1871,6 +2023,14 @@
       ? (zh ? `距 ${nextMs} 神话还差 ${toNext} 款 · 进行中 ${stats.inProgressGames || 0} 款` : `${toNext} to ${nextMs} Mythics · ${stats.inProgressGames || 0} in progress`)
       : t('stats.kpiPerfectSub', { withAch: stats.gamesWithAchievements || 0, inProgress: stats.inProgressGames || 0 });
 
+    const cachedKpiCard = state.platform === 'ios' ? '' : `
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(t('stats.kpiCached'))}</div>
+        <div class="kpi-value">${stats.cachedDetailGamesCount || 0}</div>
+        <div class="kpi-sub">${esc(t('stats.kpiCachedSub', { ignored: stats.ignoredGames || 0 }))}</div>
+      </div>
+    `;
+
     $('statsKpiGrid').innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">${esc(t('stats.kpiPerfect'))}</div>
@@ -1887,11 +2047,7 @@
         <div class="kpi-value">${totalHours.toLocaleString()} h</div>
         <div class="kpi-sub">${esc(t('stats.kpiPlaytimeSub', { games: stats.totalGames || 0 }))}</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">${esc(t('stats.kpiCached'))}</div>
-        <div class="kpi-value">${stats.cachedDetailGamesCount || 0}</div>
-        <div class="kpi-sub">${esc(t('stats.kpiCachedSub', { ignored: stats.ignoredGames || 0 }))}</div>
-      </div>
+      ${cachedKpiCard}
     `;
 
     // 12-month emerald bar chart
@@ -1917,6 +2073,7 @@
     if (countHint) {
       countHint.textContent = zh ? `共 ${completed.length} 款` : `${completed.length} total`;
     }
+    syncStatsCollapseButtons();
     if (completed.length === 0) {
       $('statsTimelineList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${zh ? '暂无已完成 100% 全成就的游戏。' : 'No 100% Mythic completions yet.'}</p></div>`;
     } else {
@@ -2070,7 +2227,7 @@
     const maxTopMins = topPlayed.length > 0 ? Math.max(1, topPlayed[0].minutesPlayed || 1) : 1;
 
     const wallExpanded = state.expandedRecapWallYears.has(rec.year);
-    const wallItems = wallExpanded ? completedList : completedList.slice(0, 10);
+    const wallItems = wallExpanded ? completedList : completedList.slice(0, 9);
 
     bodyEl.innerHTML = `
       <div class="yearly-hero-grid">
@@ -2214,7 +2371,7 @@
                   `;
                 }).join('')}
               </div>
-              ${completedList.length > 10 ? `
+              ${completedList.length > 9 ? `
                 <button class="btn btn-ghost btn-sm" data-toggle-wall-year="${rec.year}" style="align-self:center;margin-top:auto;">
                   ${wallExpanded
                     ? (zh ? '收起封面墙' : 'Show Less')
@@ -3109,11 +3266,13 @@
 
     $('settingsLanguageSelect').addEventListener('change', async (e) => {
       await window.I18n.setLocale(e.target.value, true);
+      applyPlatformCapabilities();
       applyTheme(state.theme, false);
       renderProfileAndHeader();
       renderHelpAndAbout();
       renderLibraryAll();
       renderLocalLibraryAll();
+      syncStatsCollapseButtons();
       if (state.statsOverview) renderStatsDashboard(state.statsOverview);
       if (state.activeGame) {
         updateLangButtonsUi();
@@ -3191,6 +3350,14 @@
       if (!btn) return;
       state.statsShowcaseTab = btn.getAttribute('data-showcase') || 'rarest';
       if (state.statsOverview) renderStatsShowcase(state.statsOverview);
+    });
+    $('toggleMythicTimelineBtn')?.addEventListener('click', () => {
+      state.mythicTimelineCollapsed = !state.mythicTimelineCollapsed;
+      syncStatsCollapseButtons();
+    });
+    $('toggleRarestShowcaseBtn')?.addEventListener('click', () => {
+      state.rarestShowcaseCollapsed = !state.rarestShowcaseCollapsed;
+      syncStatsCollapseButtons();
     });
     $('yearlyPills')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-recap-year]');
@@ -3826,5 +3993,6 @@
   }
 
   bindEvents();
+  initSwipeBackGesture();
   bootstrap();
 })();

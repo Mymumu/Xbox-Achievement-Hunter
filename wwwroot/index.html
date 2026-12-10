@@ -335,21 +335,27 @@
 
       <section class="stats-two-col">
         <div class="stats-panel">
-          <div class="section-header" style="margin-bottom:12px;">
+          <div class="section-header stats-panel-header" style="margin-bottom:12px;">
             <div class="section-title-group">
               <h2 id="statsMythicHeading" data-i18n="stats.mythicTitle">✦ 神话全成就时间线</h2>
               <span id="statsMythicCountHint" class="section-hint"></span>
             </div>
+            <button id="toggleMythicTimelineBtn" class="btn btn-sm btn-ghost stats-collapse-btn">收起</button>
           </div>
           <div id="statsTimelineList" class="timeline-list"></div>
         </div>
 
         <div class="stats-panel">
-          <div class="section-header" style="margin-bottom:12px;">
-            <h2 id="statsShowcaseHeading" data-i18n="stats.rarestTitle">💎 最稀有已解锁成就展柜</h2>
-            <div class="segmented-control" id="statsShowcaseToggle">
-              <button class="seg-btn active" data-showcase="rarest" data-i18n="stats.tabRarest">💎 最稀有</button>
-              <button class="seg-btn" data-showcase="playtime" data-i18n="stats.tabTopPlayed">⏱️ 历史时长</button>
+          <div class="section-header stats-panel-header" style="margin-bottom:12px;">
+            <div class="section-title-group">
+              <h2 id="statsShowcaseHeading" data-i18n="stats.rarestTitle">💎 最稀有已解锁成就展柜</h2>
+            </div>
+            <div class="stats-panel-controls">
+              <div class="segmented-control" id="statsShowcaseToggle">
+                <button class="seg-btn active" data-showcase="rarest" data-i18n="stats.tabRarest">💎 最稀有</button>
+                <button class="seg-btn" data-showcase="playtime" data-i18n="stats.tabTopPlayed">⏱️ 历史时长</button>
+              </div>
+              <button id="toggleRarestShowcaseBtn" class="btn btn-sm btn-ghost stats-collapse-btn">收起</button>
             </div>
           </div>
           <div id="statsRarestList" class="timeline-list"></div>
@@ -632,6 +638,11 @@
 
     <!-- Toast Notification Stack -->
     <div id="toastStack" class="toast-stack"></div>
+
+    <!-- iOS Edge Swipe-Right Back Indicator -->
+    <div id="swipeBackIndicator" class="swipe-back-indicator" aria-hidden="true">
+      <span class="swipe-back-arrow">←</span>
+    </div>
   </div>
 
   <script src="i18n.js"></script>

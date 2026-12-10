@@ -2422,8 +2422,26 @@ html, body {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 16px 18px;
+  min-width: 0;
+  max-width: 100%;
 }
 .stats-panel h2 { font-size: 15.5px; font-weight: 700; }
+.stats-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stats-panel-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.stats-collapse-btn {
+  flex-shrink: 0;
+}
 
 .monthly-chart {
   display: grid;
@@ -2859,6 +2877,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .yearly-subpanel h3 {
@@ -2958,11 +2977,11 @@ html, body {
     gap: 14px;
   }
   .stats-two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .yearly-hero-grid,
   .yearly-details-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .yearly-wall-grid {
     grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
@@ -3235,6 +3254,56 @@ body.platform-ios .boot-splash {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+body.platform-ios #quickFlipLangBtn {
+  display: none !important;
+}
+
+body.platform-ios .stats-kpi-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 600px) {
+  body.platform-ios .stats-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Global iOS Swipe-Right Back Floating Pill */
+.swipe-back-indicator {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: 9999;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(20, 30, 25, 0.88);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-48px, -50%, 0);
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+:root[data-theme="light"] .swipe-back-indicator {
+  background: rgba(255, 255, 255, 0.94);
+  color: #111f17;
+  box-shadow: 0 6px 18px rgba(15, 23, 18, 0.16);
+}
+
+.swipe-back-indicator.ready {
+  background: var(--xbox-green);
+  border-color: var(--xbox-mint);
+  color: #ffffff;
+}
+
 @media (max-width: 600px) {
   .filter-pills {
     flex-wrap: nowrap;
@@ -3304,5 +3373,55 @@ body.platform-ios .boot-splash {
   }
   .modal-card {
     max-height: 86vh;
+  }
+  .stats-panel {
+    padding: 13px 12px;
+  }
+  .stats-panel-header {
+    align-items: center;
+  }
+  .stats-panel-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .timeline-list {
+    padding-right: 0;
+  }
+  .timeline-row {
+    gap: 9px;
+    padding: 9px 10px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .timeline-icon {
+    width: 38px;
+    height: 38px;
+  }
+  .timeline-ach {
+    font-size: 13px;
+  }
+  .timeline-sub-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 5px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .timeline-right {
+    flex-shrink: 0;
+    gap: 3px;
+  }
+  .timeline-right .mythic-pill,
+  .timeline-right .status-badge {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+  .timeline-time {
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .yearly-wall-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 }
