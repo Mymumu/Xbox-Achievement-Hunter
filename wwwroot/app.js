@@ -34,7 +34,7 @@
   let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.11.1',
+    appVersion: '1.11.2',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -93,7 +93,7 @@
     showSecrets: true,
     revealedSecrets: new Set(),
     isLoadingAch: false,
-    isTranslating: false
+    translatingTitleId: ''
   };
 
   const $ = (id) => document.getElementById(id);
@@ -644,9 +644,8 @@
         {
           title: '🏆 2. 成就追踪、双语切换与攻略查询',
           items: [
-            '<strong>默认英文 + 一键切换中文/双语</strong>：进入游戏成就页默认展示英文原版（防止机翻误导），顶部可随时一键切回简体中文或中英双语对照。',
-            '<strong>无官方中文自动翻译</strong>：遇到无中文成就的游戏，点击「✨ 翻译为中文」即可自动翻译并缓存到本地；可在「常规设置」里选择免费内置引擎或配置 DeepL / OpenAI 兼容接口。',
-            '<strong>一键查攻略与预警</strong>：每条成就旁支持复制英文名、直达 TrueAchievements / Google / B站搜索攻略；曾达成 100% 神话的游戏若后续推出新 DLC 成就，会在顶部和「🚨 新增成就/DLC」自动高亮提醒。'
+            '<strong>默认英文 + 切中文/双语自动翻译</strong>：进入游戏成就页默认展示英文原版，点击「简体中文」或「中英双语」时优先展示官方中文；若该游戏无官方中文，会自动翻译并缓存到本地（可在「常规设置」里选择免费内置引擎或配置 DeepL / OpenAI 兼容接口）。',
+            '<strong>极简复制与攻略搜索</strong>：每条成就百分比旁直接提供「复制」与「🔎」Google 搜索攻略按钮；曾达成 100% 神话的游戏若后续推出新 DLC 成就，会在顶部和「🚨 新增成就/DLC」自动高亮提醒。'
           ]
         },
         {
@@ -730,6 +729,15 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '成就明细交互精简 · 切中文/双语自动翻译 · 卡片内联复制与搜索',
+          items: [
+            '精简成就语言切换栏：移除多余的「一键切中文/切回英文」和「翻译为中文」按钮，只保留「English (默认) / 简体中文 / 中英双语」三段切换。',
+            '智能按需自动翻译：切换到「简体中文」或「中英双语」时优先显示官方自带中文；若该游戏无官方中文则自动触发翻译并本地缓存，全程无需手动点击翻译按钮。',
+            '精简每条成就卡片底栏：移除右下角 4 个占空间的攻略按钮，改为在成就完成百分比右侧紧贴放置简洁的「复制」与「🔎」（Google 搜索攻略）按钮，列表更清爽易读。'
+          ]
+        },
+        {
+          ver: 'v1.11.1',
           title: '商店库存账号（大号 / 副号）「🔒 仅手动同步」保护与单账号按需同步',
           items: [
             '所有已绑定的微软商店账号（含大号主号与共享/跨区副号）均默认启用「🔒 仅手动同步」模式（可随时在设置中一键切换「⏸ 仅手动 / ⚡ 恢复自动」）：开启后，日常打开软件或点击右上角「⚡ 快速同步」仅刷新主号成就与时长，完全跳过商店账号令牌刷新与库存请求，已同步到本地的已购游戏完整保留。',
@@ -886,6 +894,15 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Streamlined Achievement Details · Auto-Translate on ZH/Bilingual · Inline Copy & Search',
+          items: [
+            'Simplified the language bar to clean English / Chinese / Bilingual tabs — removed the redundant quick-flip and manual translate buttons.',
+            'Auto-translates missing Chinese achievements seamlessly when switching to Chinese or Bilingual (uses official Chinese whenever available and caches results locally).',
+            'Replaced the 4 bottom achievement buttons with compact "Copy" and "🔎" (Google Guide Search) inline pills directly beside the completion percentage.'
+          ]
+        },
+        {
+          ver: 'v1.11.1',
           title: 'Per-Account "🔒 Manual Sync Only" Protection & Single-Account Sync (Primary & Alts)',
           items: [
             'All bound Microsoft Store accounts (both Primary and shared/alt accounts) now default to "🔒 Manual Sync Only" (toggleable per account in Settings): skipped during startup auto-sync and Fast Sync with zero Store token refreshes while keeping all cached owned games intact.',
@@ -2765,6 +2782,7 @@
       state.revealedSecrets.clear();
       $('achSearchInput').value = '';
       $('clearAchSearchBtn').classList.add('hidden');
+      $('autoTranslatingBadge')?.classList.add('hidden');
       updateLangButtonsUi();
       updateAchFilterPillsUi();
     }
@@ -2788,9 +2806,11 @@
       }
       state.activeAchievements = Array.isArray(res.achievements) ? res.achievements : [];
       renderDetailHero();
-      updateTranslateButtonVisibility();
       updateAchCounts();
       renderAchievementsList();
+      if (state.achLang === 'zh' || state.achLang === 'both') {
+        autoTranslateActiveGameIfNeeded();
+      }
 
       if (forceRefresh) {
         showToast(isZhUi() ? '已刷新该游戏的最新成就进度！' : 'Refreshed achievements!', 'success');
@@ -2893,16 +2913,50 @@
     document.querySelectorAll('#langSegment .seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-lang') === state.achLang);
     });
-    $('quickFlipLangBtn').textContent = state.achLang === 'en' ? t('detail.flipToZh') : t('detail.flipToEn');
-    updateTranslateButtonVisibility();
     if (state.activeGame) renderDetailHero();
   }
 
-  function updateTranslateButtonVisibility() {
-    const btn = $('translateMissingBtn');
+  async function autoTranslateActiveGameIfNeeded() {
+    if (!state.activeGame) return;
+    if (state.achLang !== 'zh' && state.achLang !== 'both') return;
+    const reqTitleId = state.activeGame.titleId;
+    if (state.translatingTitleId === reqTitleId) return;
     const missingZh = state.activeAchievements.some((a) => !a.hasOfficialZh && !a.isMachineTranslatedZh);
-    const shouldShow = (state.achLang === 'zh' || state.achLang === 'both') && missingZh;
-    btn.classList.toggle('hidden', !shouldShow);
+    if (!missingZh) return;
+
+    const badge = $('autoTranslatingBadge');
+    state.translatingTitleId = reqTitleId;
+    if (badge) {
+      badge.textContent = isZhUi() ? '⏳ 正在自动翻译中文...' : '⏳ Auto-translating...';
+      badge.classList.remove('hidden');
+    }
+
+    try {
+      const res = await invokeHost('translateGameAchievements', { titleId: reqTitleId });
+      if (!state.activeGame || state.activeGame.titleId !== reqTitleId) return;
+      if (Array.isArray(res.achievements)) {
+        state.activeAchievements = res.achievements;
+        renderAchievementsList();
+      }
+      if ((res.translatedCount || 0) > 0) {
+        showToast(
+          isZhUi()
+            ? `✨ 已自动翻译 ${res.translatedCount} 条成就并缓存到本地`
+            : `✨ Auto-translated ${res.translatedCount} achievements!`,
+          'success',
+          2600
+        );
+      }
+    } catch (err) {
+      if (state.activeGame?.titleId === reqTitleId) {
+        showToast(err.message, 'error', 4500);
+      }
+    } finally {
+      if (state.translatingTitleId === reqTitleId) {
+        state.translatingTitleId = '';
+        if (badge) badge.classList.add('hidden');
+      }
+    }
   }
 
   function updateAchFilterPillsUi() {
@@ -3066,12 +3120,8 @@
               <div class="ach-meta-left">
                 ${unlockTime}
                 ${rarityBadge}
-              </div>
-              <div class="ach-actions">
-                <button class="mini-btn" data-copy-en="${esc(a.nameEn)}">${esc(t('ach.copyEn'))}</button>
-                <button class="mini-btn" data-guide-ta="${esc(a.nameEn)}">${esc(t('ach.taGuide'))}</button>
-                <button class="mini-btn" data-guide-google="${esc(a.nameEn)}">${esc(t('ach.googleGuide'))}</button>
-                <button class="mini-btn" data-guide-bili="${esc(a.nameZh || a.nameEn)}">${esc(t('ach.biliGuide'))}</button>
+                <button class="ach-inline-btn" data-copy-en="${esc(a.nameEn)}" title="${esc(isZhUi() ? '复制成就英文名' : 'Copy English name')}">${esc(t('ach.copyShort'))}</button>
+                <button class="ach-inline-btn ach-inline-icon" data-guide-google="${esc(a.nameEn)}" title="${esc(isZhUi() ? 'Google 搜索该成就攻略' : 'Search achievement guide on Google')}">🔎</button>
               </div>
             </div>
           </div>
@@ -3813,37 +3863,15 @@
       } catch (err) { showToast(err.message, 'error'); }
     });
 
-    // Bilingual Language Segment & One-Click Flip
+    // Language Segment (EN default; auto-translate missing Chinese on ZH / Bilingual)
     $('langSegment').addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
       state.achLang = btn.getAttribute('data-lang') || 'en';
       updateLangButtonsUi();
       renderAchievementsList();
-    });
-    $('quickFlipLangBtn').addEventListener('click', () => {
-      state.achLang = state.achLang === 'en' ? 'zh' : 'en';
-      updateLangButtonsUi();
-      renderAchievementsList();
-    });
-    $('translateMissingBtn').addEventListener('click', async () => {
-      if (!state.activeGame || state.isTranslating) return;
-      state.isTranslating = true;
-      const btn = $('translateMissingBtn');
-      btn.disabled = true;
-      btn.textContent = t('detail.translating');
-      try {
-        const res = await invokeHost('translateGameAchievements', { titleId: state.activeGame.titleId });
-        if (Array.isArray(res.achievements)) state.activeAchievements = res.achievements;
-        updateTranslateButtonVisibility();
-        renderAchievementsList();
-        showToast(isZhUi() ? `已完成 ${res.translatedCount || 0} 条成就的中文翻译并本地缓存！` : `Translated ${res.translatedCount || 0} achievements!`, 'success');
-      } catch (err) {
-        showToast(err.message, 'error', 5000);
-      } finally {
-        state.isTranslating = false;
-        btn.disabled = false;
-        btn.textContent = t('detail.translateBtn');
+      if (state.achLang === 'zh' || state.achLang === 'both') {
+        autoTranslateActiveGameIfNeeded();
       }
     });
 
@@ -3885,22 +3913,10 @@
         } catch {}
         return;
       }
-      const taBtn = e.target.closest('[data-guide-ta]');
-      if (taBtn && state.activeGame) {
-        const q = encodeURIComponent(`"${state.activeGame.nameEn || state.activeGame.nameZh || ''}" "${taBtn.getAttribute('data-guide-ta') || ''}" site:trueachievements.com`);
-        invokeHost('openUrl', { url: `https://www.google.com/search?q=${q}` });
-        return;
-      }
       const gBtn = e.target.closest('[data-guide-google]');
       if (gBtn && state.activeGame) {
         const q = encodeURIComponent(`"${state.activeGame.nameEn || state.activeGame.nameZh || ''}" "${gBtn.getAttribute('data-guide-google') || ''}" xbox achievement guide`);
         invokeHost('openUrl', { url: `https://www.google.com/search?q=${q}` });
-        return;
-      }
-      const biliBtn = e.target.closest('[data-guide-bili]');
-      if (biliBtn && state.activeGame) {
-        const q = encodeURIComponent(`${state.activeGame.nameZh || state.activeGame.nameEn || ''} ${biliBtn.getAttribute('data-guide-bili') || ''} 成就 攻略`);
-        invokeHost('openUrl', { url: `https://search.bilibili.com/all?keyword=${q}` });
       }
     });
 

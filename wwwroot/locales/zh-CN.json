@@ -189,6 +189,7 @@
   "ach.emptyFilterDesc": "尝试切换筛选条件或清空搜索关键词。",
   "ach.unlockedAt": "✅ 解锁于 {time}",
   "ach.locked": "🔒 未解锁",
+  "ach.copyShort": "复制",
   "ach.copyEn": "📋 复制英文",
   "ach.taGuide": "🎯 TA攻略",
   "ach.googleGuide": "🔎 Google",

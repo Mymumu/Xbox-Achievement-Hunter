@@ -189,6 +189,7 @@
   "ach.emptyFilterDesc": "Try changing filters or clearing search.",
   "ach.unlockedAt": "✅ Unlocked {time}",
   "ach.locked": "🔒 Locked",
+  "ach.copyShort": "Copy",
   "ach.copyEn": "📋 Copy EN",
   "ach.taGuide": "🎯 TA Guide",
   "ach.googleGuide": "🔎 Google",
