@@ -576,6 +576,28 @@ public sealed class LocalCacheService
         }
     }
 
+    public void UpdateStoreProductId(string titleId, string storeProductId, bool isPlayAnywhere)
+    {
+        if (string.IsNullOrWhiteSpace(titleId) || string.IsNullOrWhiteSpace(storeProductId)) return;
+        lock (_lock)
+        {
+            var g = _doc.Games.FirstOrDefault(x => string.Equals(x.TitleId, titleId, StringComparison.OrdinalIgnoreCase));
+            if (g == null) return;
+            bool changed = false;
+            if (string.IsNullOrWhiteSpace(g.StoreProductId))
+            {
+                g.StoreProductId = storeProductId.Trim().ToUpperInvariant();
+                changed = true;
+            }
+            if (isPlayAnywhere && !g.IsPlayAnywhere)
+            {
+                g.IsPlayAnywhere = true;
+                changed = true;
+            }
+            if (changed) SaveUnlocked();
+        }
+    }
+
     public CachedGame? ToggleWatchlist(string titleId)
     {
         lock (_lock)
@@ -1018,7 +1040,7 @@ public sealed class LocalCacheService
                 sb.AppendLine($"- **Total Unlocked Achievements**: {totalUnlocked:N0}");
                 sb.AppendLine($"- **Tracked Games with Achievements**: {active.Count}");
                 sb.AppendLine();
-                sb.AppendLine("## 🏆 100% Perfect Games");
+                sb.AppendLine("## ✦ 100% Mythic Games");
                 sb.AppendLine();
                 sb.AppendLine("| Game | TitleID | Gamerscore | Achievements | Playtime (hrs) |");
                 sb.AppendLine("| --- | ---: | ---: | ---: | ---: |");

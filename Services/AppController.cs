@@ -28,7 +28,7 @@ public sealed class AppController
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.10.3";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.11.0";
         }
     }
 
@@ -87,6 +87,17 @@ public sealed class AppController
             "launchLocalGame" => LaunchLocalGame(GetStringArg(payload, "aumid"), GetStringArg(payload, "fallbackExe")),
             "uninstallLocalGame" => await UninstallLocalGameAsync(GetStringArg(payload, "packageFullName")),
             "openInstallFolder" => OpenInstallFolder(GetStringArg(payload, "installPath")),
+            "getInstallTargets" => await GetInstallTargetsAsync(
+                GetStringArg(payload, "titleId"),
+                GetStringArg(payload, "storeProductId"),
+                GetStringArg(payload, "pfn")),
+            "remoteInstallToConsole" => await RemoteInstallToConsoleAsync(
+                GetStringArg(payload, "deviceId"),
+                GetStringArg(payload, "storeProductId"),
+                GetStringArg(payload, "storageDeviceId")),
+            "openPcStoreInstall" => OpenPcStoreInstall(
+                GetStringArg(payload, "storeProductId"),
+                GetStringArg(payload, "mode")),
             "openUrl" => OpenExternalUrl(GetStringArg(payload, "url")),
             "openCacheFolder" => OpenCacheFolder(),
             "clearCache" => ClearCache(),
@@ -814,6 +825,98 @@ public sealed class AppController
     {
         MainWindow.OpenExternalUrl(url);
         return new { ok = true };
+    }
+
+    private async Task<GameInstallTargetsDto> GetInstallTargetsAsync(string titleId, string? storeProductId, string? pfn)
+    {
+        var cached = !string.IsNullOrWhiteSpace(titleId) ? _cache.GetGame(titleId) : null;
+        string effStoreId = !string.IsNullOrWhiteSpace(storeProductId) ? storeProductId : (cached?.StoreProductId ?? "");
+        string effPfn = !string.IsNullOrWhiteSpace(pfn) ? pfn : (cached?.Pfn ?? "");
+
+        var resolvedTask = _api.ResolveStoreProductInfoAsync(titleId, effPfn, effStoreId);
+        var localScanTask = Task.Run(() => _localGames.ScanInstalledGames());
+        await Task.WhenAll(resolvedTask, localScanTask);
+
+        var (resolvedStoreId, supportsPc, supportsConsole, isPlayAnywhere, resolvedTitle) = resolvedTask.Result;
+        var localList = localScanTask.Result;
+
+        if (!string.IsNullOrWhiteSpace(resolvedStoreId) && !string.IsNullOrWhiteSpace(titleId))
+        {
+            _cache.UpdateStoreProductId(titleId, resolvedStoreId, isPlayAnywhere);
+        }
+
+        // Infer platform support from cached devices if DisplayCatalog didn't find details
+        if (!supportsPc && !supportsConsole && cached != null)
+        {
+            supportsPc = cached.IsPlayAnywhere || cached.Devices.Any(d =>
+                d.Equals("PC", StringComparison.OrdinalIgnoreCase) || d.Contains("Win", StringComparison.OrdinalIgnoreCase));
+            supportsConsole = cached.IsPlayAnywhere || cached.Devices.Any(d =>
+                d.Contains("Xbox", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Check if installed locally on this PC
+        var localMatch = localList.FirstOrDefault(l =>
+            (!string.IsNullOrWhiteSpace(titleId) && string.Equals(l.TitleId, titleId, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(effPfn) && string.Equals(l.PackageFamilyName, effPfn, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(resolvedStoreId) && string.Equals(l.StoreId, resolvedStoreId, StringComparison.OrdinalIgnoreCase)));
+
+        var dto = new GameInstallTargetsDto
+        {
+            TitleId = titleId,
+            StoreProductId = resolvedStoreId,
+            ResolvedTitle = !string.IsNullOrWhiteSpace(resolvedTitle) ? resolvedTitle : (cached?.NameEn ?? ""),
+            SupportsPc = supportsPc || localMatch != null,
+            SupportsConsole = supportsConsole || string.IsNullOrWhiteSpace(resolvedStoreId) == false,
+            IsPlayAnywhere = isPlayAnywhere || (cached?.IsPlayAnywhere ?? false),
+            IsInstalledLocallyOnPc = localMatch != null,
+            LocalGameId = localMatch?.Id ?? ""
+        };
+
+        try
+        {
+            dto.Consoles = await ExecuteWithAuthRetryAsync(s =>
+                _api.GetLinkedXboxConsolesAsync(s.XAuthToken, resolvedStoreId));
+        }
+        catch (Exception ex)
+        {
+            dto.ConsolesError = ex.Message;
+        }
+
+        return dto;
+    }
+
+    private async Task<RemoteInstallResultDto> RemoteInstallToConsoleAsync(
+        string deviceId, string storeProductId, string? storageDeviceId)
+    {
+        return await ExecuteWithAuthRetryAsync(s =>
+            _api.RemoteInstallToConsoleAsync(s.XAuthToken, deviceId, storeProductId, storageDeviceId));
+    }
+
+    private object OpenPcStoreInstall(string storeProductId, string mode)
+    {
+        if (string.IsNullOrWhiteSpace(storeProductId))
+            throw new InvalidOperationException("未找到该游戏的微软商店 ID。");
+
+        string pid = Uri.EscapeDataString(storeProductId.Trim().ToUpperInvariant());
+        if (string.Equals(mode, "xboxapp", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = $"msxbox://game/?productId={pid}",
+                    UseShellExecute = true
+                });
+                return new { ok = true, target = "xboxapp" };
+            }
+            catch
+            {
+                // Fallback to Microsoft Store if Xbox PC App protocol isn't installed
+            }
+        }
+
+        MainWindow.OpenExternalUrl($"ms-windows-store://pdp/?ProductId={pid}");
+        return new { ok = true, target = "store" };
     }
 
     private object OpenCacheFolder()

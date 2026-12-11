@@ -352,9 +352,53 @@ public sealed class StoreAccountDto
     public int LastOwnedCount { get; set; }
 }
 
+public sealed class XboxStorageDeviceDto
+{
+    public string StorageDeviceId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsDefault { get; set; }
+    public long FreeSpaceBytes { get; set; }
+    public long TotalSpaceBytes { get; set; }
+    public bool IsGen9Compatible { get; set; }
+}
+
+public sealed class XboxConsoleDeviceDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string ConsoleType { get; set; } = "";
+    public string ConsoleTypeDisplay { get; set; } = "";
+    public string PowerState { get; set; } = "";
+    public bool RemoteManagementEnabled { get; set; }
+    public bool IsGameInstalled { get; set; }
+    public List<XboxStorageDeviceDto> StorageDevices { get; set; } = new();
+}
+
+public sealed class GameInstallTargetsDto
+{
+    public string TitleId { get; set; } = "";
+    public string StoreProductId { get; set; } = "";
+    public string ResolvedTitle { get; set; } = "";
+    public bool SupportsPc { get; set; }
+    public bool SupportsConsole { get; set; }
+    public bool IsPlayAnywhere { get; set; }
+    public bool IsInstalledLocallyOnPc { get; set; }
+    public string LocalGameId { get; set; } = "";
+    public List<XboxConsoleDeviceDto> Consoles { get; set; } = new();
+    public string? ConsolesError { get; set; }
+}
+
+public sealed class RemoteInstallResultDto
+{
+    public bool Ok { get; set; }
+    public string OperationId { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string Message { get; set; } = "";
+}
+
 public sealed class AppBootstrapDto
 {
-    public string AppVersion { get; set; } = "1.10.3";
+    public string AppVersion { get; set; } = "1.11.0";
     public bool IsLoggedIn { get; set; }
     public bool HasStoreCollectionsAuth { get; set; }
     public bool NeedsStoreAuthForOwned { get; set; }

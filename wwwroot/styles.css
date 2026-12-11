@@ -851,7 +851,11 @@ html, body {
 }
 
 .recent-card.is-complete {
-  border-color: var(--gold-border);
+  border-color: rgba(52, 211, 153, 0.44);
+}
+
+:root[data-theme="light"] .recent-card.is-complete {
+  border-color: rgba(16, 124, 16, 0.32);
 }
 
 .recent-card.is-alert {
@@ -1090,7 +1094,7 @@ html, body {
 }
 
 .progress-fill.complete {
-  background: linear-gradient(90deg, #e5a910, #ffd447);
+  background: linear-gradient(90deg, #10b981, #2ee679 58%, #facc15);
 }
 
 .progress-fill.alert {
@@ -1110,9 +1114,17 @@ html, body {
 }
 
 .badge-complete {
-  background: var(--gold-soft);
-  color: var(--gold);
-  border: 1px solid var(--gold-border);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(250, 204, 21, 0.2));
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.52);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.14);
+}
+
+:root[data-theme="light"] .badge-complete {
+  background: linear-gradient(135deg, rgba(16, 124, 16, 0.13), rgba(217, 119, 6, 0.14));
+  color: #0e7a2b;
+  border: 1px solid rgba(16, 124, 16, 0.38);
+  box-shadow: none;
 }
 
 .badge-incomplete {
@@ -1177,7 +1189,11 @@ html, body {
 }
 
 .game-card.is-complete {
-  border-color: var(--gold-border);
+  border-color: rgba(52, 211, 153, 0.44);
+}
+
+:root[data-theme="light"] .game-card.is-complete {
+  border-color: rgba(16, 124, 16, 0.32);
 }
 
 .game-card.is-alert {
@@ -1489,7 +1505,11 @@ html, body {
 }
 
 .local-card.is-complete {
-  border-color: var(--gold-border);
+  border-color: rgba(52, 211, 153, 0.44);
+}
+
+:root[data-theme="light"] .local-card.is-complete {
+  border-color: rgba(16, 124, 16, 0.32);
 }
 
 .local-card.is-alert {
@@ -2934,6 +2954,135 @@ html, body {
 .yearly-wall-date {
   font-size: 10.5px;
   color: var(--text-muted);
+}
+
+/* Download to Console / PC Modal */
+.install-game-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.install-game-banner img {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.install-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.install-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.install-section-head h4 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.install-device-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.install-device-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.install-device-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.install-device-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.install-device-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.power-dot {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.power-dot.is-on {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.power-dot.is-standby {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+:root[data-theme="light"] .power-dot.is-on {
+  color: #0e7a2b;
+}
+
+:root[data-theme="light"] .power-dot.is-standby {
+  color: #b45309;
+}
+
+.install-tip-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
 }
 
 /* ================================================================

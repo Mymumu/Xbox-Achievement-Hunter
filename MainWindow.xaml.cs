@@ -338,7 +338,9 @@ public partial class MainWindow : Window
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
                 (uri.Scheme == Uri.UriSchemeHttp ||
                  uri.Scheme == Uri.UriSchemeHttps ||
-                 string.Equals(uri.Scheme, "ms-windows-store", StringComparison.OrdinalIgnoreCase)))
+                 string.Equals(uri.Scheme, "ms-windows-store", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(uri.Scheme, "msxbox", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(uri.Scheme, "xbox", StringComparison.OrdinalIgnoreCase)))
             {
                 Process.Start(new ProcessStartInfo
                 {

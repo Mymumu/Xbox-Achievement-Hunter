@@ -31,9 +31,10 @@
   // --- Application State ---
   const LIBRARY_CHUNK_SIZE = 60;
   let libraryObserver = null;
+  let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.10.3',
+    appVersion: '1.11.0',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -252,7 +253,7 @@
       return { text: t('badge.newAch', { extra }), cls: 'badge-alert', progressCls: 'alert' };
     }
     if (g.isCompleted100) {
-      return { text: t('badge.complete'), cls: 'badge-complete', progressCls: 'complete' };
+      return { text: t('badge.complete'), cls: 'badge-complete', progressCls: 'complete', isMythic: true };
     }
     if (g.suspectedNewDlc) {
       const remG = Math.max(0, g.totalGamerscore - g.currentGamerscore);
@@ -264,6 +265,10 @@
     }
     const remG = Math.max(0, g.totalGamerscore - g.currentGamerscore);
     return { text: t('badge.remG', { g: remG }), cls: 'badge-incomplete', progressCls: '' };
+  }
+
+  function renderStatusBadgeHtml(st, iconSize = 12) {
+    return `<span class="status-badge ${st.cls}">${st.isMythic ? mythicIconSvg(iconSize) : ''}${esc(st.text)}</span>`;
   }
 
   function findInstalledMatchForGame(game) {
@@ -641,7 +646,7 @@
           items: [
             '<strong>默认英文 + 一键切换中文/双语</strong>：进入游戏成就页默认展示英文原版（防止机翻误导），顶部可随时一键切回简体中文或中英双语对照。',
             '<strong>无官方中文自动翻译</strong>：遇到无中文成就的游戏，点击「✨ 翻译为中文」即可自动翻译并缓存到本地；可在「常规设置」里选择免费内置引擎或配置 DeepL / OpenAI 兼容接口。',
-            '<strong>一键查攻略与预警</strong>：每条成就旁支持复制英文名、直达 TrueAchievements / Google / B站搜索攻略；曾达成 100% 的游戏若后续推出新 DLC 成就，会在顶部和「🚨 新增成就/DLC」自动高亮提醒。'
+            '<strong>一键查攻略与预警</strong>：每条成就旁支持复制英文名、直达 TrueAchievements / Google / B站搜索攻略；曾达成 100% 神话的游戏若后续推出新 DLC 成就，会在顶部和「🚨 新增成就/DLC」自动高亮提醒。'
           ]
         },
         {
@@ -653,10 +658,11 @@
           ]
         },
         {
-          title: '💿 4. 本地游戏库 & 📊 统计面板',
+          title: '💿 4. 本地游戏库、远程下载到主机/PC & 📊 统计面板',
           items: [
-            '<strong>本地游戏库</strong>：自动扫描本机所有盘符已安装的 Xbox PC 游戏，展示硬盘占用与成就进度，支持一键启动、打开安装目录，并标记「已全成就·可卸载」帮你一键清理硬盘空间。',
-            '<strong>统计面板</strong>：汇总全成就数量、累计 Gamerscore、总游玩时长、近 12 个月解锁趋势柱状图、最近解锁时间线与 Top 15 最稀有成就展柜，支持一键导出 Markdown / CSV 报告。'
+            '<strong>一键下载到 Xbox 主机或 PC</strong>：所有库的游戏详情页（及右键菜单）均提供「📥 下载到主机 / PC」按钮，仿官方 Xbox iOS 端远程下载——支持列出账号绑定的 Xbox 主机（电源状态、各硬盘剩余空间、是否已安装）一键推送下载队列，也可直接唤起本机 Xbox PC 应用或微软商店安装。',
+            '<strong>本地游戏库</strong>：自动扫描本机所有盘符已安装的 Xbox PC 游戏，展示硬盘占用与成就进度，支持一键启动、打开安装目录，并标记「✦ 已神话·可卸载」帮你一键清理硬盘空间。',
+            '<strong>统计面板与年度总结</strong>：汇总神话成就荣誉榜、累计 Gamerscore、总游玩时长、近 12 个月解锁趋势、历年 My Year on Xbox 年度战绩总结（支持导出高清 PNG 战绩图）与 Markdown / CSV 报告。'
           ]
         },
         {
@@ -693,10 +699,11 @@
           ]
         },
         {
-          title: '💿 4. Local Library & 📊 Statistics',
+          title: '💿 4. Local Library, Remote Install & 📊 Statistics',
           items: [
-            '<strong>Local Installed Games</strong>: Scans installed Xbox PC games across all drives with disk size, one-click launch, folder access, and 100% safe-to-uninstall indicators.',
-            '<strong>Stats Dashboard</strong>: Tracks perfect games, Gamerscore, total playtime, 12-month unlock chart, recent unlock timeline, rarest showcase, and Markdown/CSV export.'
+            '<strong>Download to Xbox Console or PC</strong>: Every game detail page (and right-click menu) features "📥 Download to Console / PC" (Xbox iOS app style) — lists your linked Xbox consoles with power state & storage free space to push remote downloads directly, or opens Xbox PC App / Microsoft Store locally.',
+            '<strong>Local Installed Games</strong>: Scans installed Xbox PC games across all drives with disk size, one-click launch, folder access, and ✦ Mythic safe-to-uninstall indicators.',
+            '<strong>Stats & Yearly Recaps</strong>: Tracks ✦ Mythic completions, Gamerscore, playtime, 12-month activity, My Year on Xbox recaps with PNG export, and Markdown/CSV reports.'
           ]
         },
         {
@@ -723,6 +730,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '一键下载到 Xbox 主机 / PC（仿 Xbox iOS 端）· 全面升级「✦ 神话成就」',
+          items: [
+            '全新「📥 下载到主机 / PC」功能：在所有库的游戏明细页（及右键菜单）支持自动解析微软商店商品 ID，读取账号绑定的 Xbox 主机列表（显示开机/睡眠状态、各硬盘剩余空间与是否已安装），调用官方 Xbox 远程管理接口一键推送安装到指定主机硬盘；同时支持一键唤起 Xbox PC 应用 / 微软商店在本机安装。',
+            '全面升级 Xbox 新版「✦ 神话成就（Mythic）」视觉体系：统一将全软件的“全成就”文案升级为「✦ 已神话 / 神话成就 / 差一点神话」，并重绘卡片四芒星绿金渐变徽章与神话进度条（深浅双主题专属调色）。'
+          ]
+        },
+        {
+          ver: 'v1.10.3',
           title: '智能失效本地代理自动回退直连（解决 127.0.0.1 拒绝连接）',
           items: [
             '新增 ResilientHttpHandler 智能网络兜底：正常运行的系统代理（如 Clash / v2rayN）照常生效；若检测到本机残留的失效系统代理（如退出代理工具后遗留的 127.0.0.1:10808 导致目标计算机积极拒绝），自动无缝切换直连重试并缓存 60 秒，彻底避免登录和同步报错。'
@@ -863,6 +878,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Download to Xbox Console / PC (Xbox iOS Style) · Full ✦ Mythic Rebrand',
+          items: [
+            'Added "📥 Download to Console / PC" across all libraries & context menu: automatically resolves Microsoft Store Product IDs, lists linked Xbox consoles (power state, storage drives & free space, install status) to push remote installs via official Xbox Remote Management APIs, and launches Xbox PC App / Microsoft Store for local PC installs.',
+            'Full Xbox ✦ Mythic Achievement rebrand: unified completion copy across the app to "✦ Mythic" with emerald-gold 4-point star badges and Mythic progress bars in both Dark and Light themes.'
+          ]
+        },
+        {
+          ver: 'v1.10.3',
           title: 'Smart Dead-Proxy Auto-Fallback to Direct Connection',
           items: [
             'Added ResilientHttpHandler: respects active system proxies (Clash / v2rayN) while automatically falling back to direct connections when a stale local loopback proxy (e.g. 127.0.0.1:10808) refuses connections.'
@@ -1198,7 +1221,7 @@
               <span>${esc(formatRelativeTime(g.lastTimePlayedUtc))} · ${esc(achText)}${ptText ? ` · ⏱️ ${esc(ptText)}` : ''}</span>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">
-              <span class="status-badge ${st.cls}">${esc(st.text)}</span>
+              ${renderStatusBadgeHtml(st, 12)}
               <span style="font-size:11.5px;font-weight:700;color:var(--text-secondary)">${pct}%</span>
             </div>
             <div class="progress-track">
@@ -1404,7 +1427,7 @@
                 ${subTitle ? `<div class="game-en-sub" title="${esc(subTitle)}">${esc(subTitle)}</div>` : ''}
               </div>
               <div class="game-card-badges">
-                <span class="status-badge ${st.cls}">${esc(st.text)}</span>
+                ${renderStatusBadgeHtml(st, 12)}
                 ${lastViewedBadgeHtml}
                 ${g.isIgnored ? `<span class="status-badge badge-incomplete">${esc(t('badge.ignored'))}</span>` : ''}
                 ${localMatch ? `<span class="status-badge badge-installed">${esc(t('badge.installed'))}</span>` : ''}
@@ -1437,7 +1460,7 @@
           <strong>${esc(getPrimaryGameTitle(g))} ${lastViewedBadgeHtml}</strong>
           <span>${esc(subTitle || formatPlatforms(g.devices).join(' / '))}</span>
         </div>
-        <div><span class="status-badge ${st.cls}">${esc(st.text)}</span></div>
+        <div>${renderStatusBadgeHtml(st, 12)}</div>
         <div style="font-size:12.5px;color:var(--text-secondary)">${esc(achStr)} ${esc(t('detail.achLabel'))}${ptShort ? `<div style="font-size:11px;color:var(--text-muted)">⏱️ ${esc(ptShort)}</div>` : ''}</div>
         <div>
           <div style="font-size:12px;margin-bottom:4px;"><strong>${g.currentGamerscore}</strong>/${g.totalGamerscore}G · ${pct}%</div>
@@ -1702,7 +1725,7 @@
         const achStr = xbox.totalAchievements > 0
           ? `${xbox.currentAchievements} / ${xbox.totalAchievements}`
           : `${xbox.currentAchievements}`;
-        badgeHtml = `<span class="status-badge ${st.cls}">${esc(st.text)}</span>`;
+        badgeHtml = renderStatusBadgeHtml(st, 12);
         progressHtml = `
           <div class="game-progress-row">
             <span>${esc(achStr)} ${esc(t('detail.achLabel'))}</span>
@@ -1753,7 +1776,6 @@
   }
 
   // --- Stats Dashboard, Mythic Timeline & Yearly Recaps ---
-  let mythicSvgSeq = 0;
   function mythicIconSvg(size = 14) {
     const gid = `mg${++mythicSvgSeq}`;
     return `<svg class="mythic-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1864,7 +1886,7 @@
       countHint.textContent = zh ? `共 ${completed.length} 款` : `${completed.length} total`;
     }
     if (completed.length === 0) {
-      $('statsTimelineList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${zh ? '暂无已完成 100% 全成就的游戏。' : 'No 100% Mythic completions yet.'}</p></div>`;
+      $('statsTimelineList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${zh ? '暂无已达成的神话成就游戏。' : 'No 100% Mythic completions yet.'}</p></div>`;
     } else {
       $('statsTimelineList').innerHTML = completed.map((g) => {
         const gTitle = zh ? (g.nameZh || g.nameEn) : (g.nameEn || g.nameZh);
@@ -2040,7 +2062,7 @@
             </div>
 
             <div class="yearly-bento-cell">
-              <div class="yearly-bento-label">${zh ? '年度达成神话全成就' : 'Mythics Completed'}</div>
+              <div class="yearly-bento-label">${zh ? '年度达成神话成就' : 'Mythics Completed'}</div>
               <div class="yearly-bento-value gold">${mythicIconSvg(22)}<span>${rec.mythicsCompleted || 0}</span></div>
               ${coverPreview.length > 0 ? `
                 <div class="yearly-cover-strip">
@@ -2068,7 +2090,7 @@
             <div class="yearly-bento-cell">
               <div class="yearly-bento-label">${zh ? '年度游玩时长' : 'Playtime Logged'}</div>
               <div class="yearly-bento-value">⏱️ ${yearHours.toLocaleString()} ${zh ? '小时' : 'hrs'}</div>
-              <div class="yearly-bento-note" title="${zh ? 'Xbox 接口仅提供单游戏累计总时长，此处按当年活跃或达成全成就的游戏汇总' : 'Aggregated from games completed or last played in this year'}">${zh ? '按当年活跃/全成就游戏累计时长统计' : 'From games active/completed this year'}</div>
+              <div class="yearly-bento-note" title="${zh ? 'Xbox 接口仅提供单游戏累计总时长，此处按当年活跃或达成神话的游戏汇总' : 'Aggregated from games completed or last played in this year'}">${zh ? '按当年活跃/神话游戏累计时长统计' : 'From games active/completed this year'}</div>
             </div>
           </div>
         </div>
@@ -2139,11 +2161,11 @@
 
         <div class="yearly-subpanel">
           <h3>
-            <span>${mythicIconSvg(15)} ${zh ? `${rec.year} 神话全成就封面墙` : `${rec.year} Mythic Trophy Wall`}</span>
+            <span>${mythicIconSvg(15)} ${zh ? `${rec.year} 神话成就封面墙` : `${rec.year} Mythic Trophy Wall`}</span>
             <span class="section-hint">${completedList.length} ${zh ? '款' : 'Mythics'}</span>
           </h3>
           ${completedList.length === 0
-            ? `<div class="empty-state" style="padding:20px 8px;"><p>${zh ? '该年暂无全成就游戏' : 'No 100% games in this year'}</p></div>`
+            ? `<div class="empty-state" style="padding:20px 8px;"><p>${zh ? '该年暂无神话成就游戏' : 'No Mythic games in this year'}</p></div>`
             : `
               <div class="yearly-wall-grid">
                 ${wallItems.map((g) => {
@@ -2278,7 +2300,7 @@
     drawCard(428, 146, 354, 190);
     ctx.fillStyle = '#8ab09d';
     ctx.font = '16px "Segoe UI", "Microsoft YaHei UI", sans-serif';
-    ctx.fillText(zh ? '年度神话全成就' : 'Mythics Completed', 454, 184);
+    ctx.fillText(zh ? '年度神话成就' : 'Mythics Completed', 454, 184);
     drawMythicStar(474, 240, 22, 8);
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 52px "Segoe UI", sans-serif';
@@ -2363,7 +2385,7 @@
     ctx.fillText(truncate(tpName, 16), 904, 502);
     ctx.fillStyle = '#8ab09d';
     ctx.font = '13.5px "Segoe UI", "Microsoft YaHei UI", sans-serif';
-    ctx.fillText(tp?.isCompleted100 ? (zh ? '✦ 已达成神话全成就' : '✦ Mythic Completed') : '', 904, 530);
+    ctx.fillText(tp?.isCompleted100 ? (zh ? '✦ 已达成神话成就' : '✦ Mythic Completed') : '', 904, 530);
 
     // Footer watermark
     ctx.fillStyle = '#5e7e6e';
@@ -2383,6 +2405,233 @@
     } catch (err) {
       showToast(err.message, 'error', 4500);
     }
+  }
+
+  // --- Download to Xbox Console / PC Modal (Xbox iOS Style) ---
+  let installModalGame = null;
+  let installModalTargets = null;
+
+  function closeInstallTargetModal() {
+    $('installTargetModal')?.classList.add('hidden');
+  }
+
+  function formatConsolePowerPill(powerState, zh) {
+    const ps = (powerState || '').toLowerCase();
+    if (ps === 'on') {
+      return `<span class="power-dot is-on">🟢 ${zh ? '已开机' : 'On'}</span>`;
+    }
+    if (ps === 'connectedstandby' || ps === 'standby') {
+      return `<span class="power-dot is-standby">🟡 ${zh ? '睡眠待机' : 'Sleep'}</span>`;
+    }
+    return `<span class="power-dot">⚪ ${zh ? '已关机' : 'Off'}</span>`;
+  }
+
+  async function openInstallTargetModal(game) {
+    if (!game) return;
+    installModalGame = game;
+    installModalTargets = null;
+
+    const zh = isZhUi();
+    const modal = $('installTargetModal');
+    const titleEl = $('installModalTitle');
+    const bodyEl = $('installModalBody');
+    if (!modal || !bodyEl) return;
+
+    if (titleEl) {
+      titleEl.textContent = zh ? '📥 下载到主机或 PC' : '📥 Download to Console or PC';
+    }
+
+    const gTitle = getPrimaryGameTitle(game);
+    const gCover = game.displayImage || 'app-icon.png';
+
+    bodyEl.innerHTML = `
+      <div class="install-game-banner">
+        <img src="${esc(gCover)}" alt="" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:15px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(gTitle)}</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${zh ? '正在解析商店商品信息并检测已绑定的 Xbox 主机...' : 'Resolving Store ID & querying your linked Xbox consoles...'}</div>
+        </div>
+      </div>
+      <div class="loading-box" style="padding:36px 12px;">
+        <div class="spinner"></div>
+        <p>${zh ? '正在连接 Xbox 远程管理服务...' : 'Connecting to Xbox Remote Management...'}</p>
+      </div>
+    `;
+    modal.classList.remove('hidden');
+
+    try {
+      const localMatch = findInstalledMatchForGame(game);
+      const res = await invokeHost('getInstallTargets', {
+        titleId: game.titleId || '',
+        storeProductId: game.storeProductId || localMatch?.storeId || '',
+        pfn: game.pfn || localMatch?.packageFamilyName || ''
+      });
+      if (installModalGame !== game) return;
+      installModalTargets = res;
+
+      // Persist resolved StoreProductId onto in-memory game object for instant reuse
+      if (res?.storeProductId && !game.storeProductId) {
+        game.storeProductId = res.storeProductId;
+        const idx = state.games.findIndex((x) => x.titleId === game.titleId);
+        if (idx >= 0) state.games[idx].storeProductId = res.storeProductId;
+        if (state.activeGame && state.activeGame.titleId === game.titleId) {
+          state.activeGame.storeProductId = res.storeProductId;
+        }
+      }
+
+      renderInstallTargetModalBody(game, res);
+    } catch (err) {
+      if (installModalGame !== game) return;
+      bodyEl.innerHTML = `
+        <div class="error-box" style="margin-top:0;">${esc(err.message)}</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+          <button class="btn btn-secondary btn-sm" data-refresh-install-targets="1">🔄 ${zh ? '重试' : 'Retry'}</button>
+        </div>
+      `;
+    }
+  }
+
+  function renderInstallTargetModalBody(game, res) {
+    const bodyEl = $('installModalBody');
+    if (!bodyEl) return;
+    const zh = isZhUi();
+    const gTitle = getPrimaryGameTitle(game);
+    const gSub = getSecondaryGameTitle(game) || (res?.resolvedTitle && res.resolvedTitle !== gTitle ? res.resolvedTitle : '');
+    const gCover = game.displayImage || 'app-icon.png';
+    const storeId = res?.storeProductId || '';
+    const consoles = Array.isArray(res?.consoles) ? res.consoles : [];
+
+    const bannerTags = [];
+    if (storeId) bannerTags.push(`<span class="platform-tag">Store ID: ${esc(storeId)}</span>`);
+    if (res?.isPlayAnywhere) bannerTags.push(`<span class="status-badge badge-installed">✨ Xbox Play Anywhere</span>`);
+    if (res?.supportsConsole) bannerTags.push(`<span class="platform-tag">🎮 Xbox ${zh ? '主机' : 'Console'}</span>`);
+    if (res?.supportsPc) bannerTags.push(`<span class="platform-tag">🖥️ PC</span>`);
+
+    // PC Section
+    let pcActionsHtml = '';
+    let pcSubHtml = '';
+    if (res?.isInstalledLocallyOnPc) {
+      pcSubHtml = `<span class="power-dot is-on">✅ ${zh ? '本机已安装' : 'Installed on this PC'}</span>`;
+      pcActionsHtml = `<button class="btn btn-primary btn-sm" data-modal-launch-local="${esc(res.localGameId || '')}">▶ ${zh ? '立即启动' : 'Play Now'}</button>`;
+    } else if (storeId) {
+      pcSubHtml = res?.supportsPc
+        ? `<span>${zh ? '将唤起本机 Xbox 应用或微软商店进入下载页' : 'Opens Xbox PC App or Microsoft Store directly on this PC'}</span>`
+        : `<span style="color:var(--text-muted);">${zh ? '注：商店元数据标注为主机版，仍可打开商店页查看或确认 PC 支持' : 'Note: Store metadata indicates Console edition; you can still view its Store page'}</span>`;
+      pcActionsHtml = `
+        <button class="btn btn-primary btn-sm" data-pc-install="xboxapp" data-store-id="${esc(storeId)}">🎮 ${zh ? '在 Xbox 应用中安装' : 'Install in Xbox App'}</button>
+        <button class="btn btn-secondary btn-sm" data-pc-install="store" data-store-id="${esc(storeId)}">🛒 ${zh ? '微软商店安装' : 'Microsoft Store'}</button>
+      `;
+    } else {
+      pcSubHtml = `<span style="color:var(--text-muted);">${zh ? '未能自动匹配该老游戏的微软商店 ID（常见于部分 Xbox 360 或已下架游戏）' : 'Could not auto-resolve a Store Product ID for this title (common for legacy/delisted titles)'}</span>`;
+      pcActionsHtml = `<button class="btn btn-secondary btn-sm" data-xbox-web-search="${esc(game.nameEn || gTitle)}">🔎 ${zh ? '在 Xbox 官网搜索' : 'Search on Xbox.com'}</button>`;
+    }
+
+    // Consoles Section
+    let consolesBodyHtml = '';
+    if (consoles.length > 0) {
+      consolesBodyHtml = consoles.map((c) => {
+        const storages = Array.isArray(c.storageDevices) ? c.storageDevices : [];
+        let storageControlHtml = '';
+        if (storages.length > 0) {
+          const opts = storages.map((s) => {
+            const freeStr = formatDiskSize(s.freeSpaceBytes);
+            const label = `${s.name || (zh ? '内部存储' : 'Internal')}${freeStr ? ` (${zh ? '剩余' : 'Free'} ${freeStr})` : ''}`;
+            return `<option value="${esc(s.storageDeviceId || '')}" ${s.isDefault ? 'selected' : ''}>💾 ${esc(label)}</option>`;
+          }).join('');
+          storageControlHtml = `<select class="select-input" style="font-size:12px;padding:5px 8px;max-width:240px;" data-console-storage="${esc(c.id)}">${opts}</select>`;
+        }
+
+        const canPush = !!storeId && !!c.remoteManagementEnabled;
+        let disabledReason = '';
+        if (!storeId) disabledReason = zh ? '缺少商店 ID，无法推送' : 'Missing Store ID';
+        else if (!c.remoteManagementEnabled) disabledReason = zh ? '该主机未开启远程功能' : 'Remote Features disabled';
+
+        const btnLabel = c.isGameInstalled
+          ? (zh ? '📥 重新推送安装' : '📥 Push Again')
+          : (zh ? '📥 推送下载到此主机' : '📥 Install to Console');
+
+        return `
+          <div class="install-device-card">
+            <div class="install-device-meta">
+              <div class="install-device-title">
+                <span>🎮 ${esc(c.name || 'Xbox')}</span>
+                <span class="platform-tag">${esc(c.consoleTypeDisplay || c.consoleType || 'Xbox')}</span>
+                ${formatConsolePowerPill(c.powerState, zh)}
+                ${c.isGameInstalled ? `<span class="status-badge badge-installed">✅ ${zh ? '主机已安装' : 'Installed'}</span>` : ''}
+              </div>
+              <div class="install-device-sub">
+                ${c.remoteManagementEnabled
+                  ? `<span>✓ ${zh ? '已开启远程管理' : 'Remote features enabled'}</span>`
+                  : `<span style="color:var(--danger-text);">⚠️ ${zh ? '未开启远程功能，请在主机设置中启用' : 'Remote features off — enable in Console Settings'}</span>`}
+                ${storageControlHtml}
+              </div>
+            </div>
+            <div class="install-device-actions">
+              <button class="btn ${c.isGameInstalled ? 'btn-secondary' : 'btn-primary'} btn-sm"
+                data-console-push="${esc(c.id)}"
+                data-console-name="${esc(c.name || 'Xbox')}"
+                data-store-id="${esc(storeId)}"
+                ${canPush ? '' : `disabled title="${esc(disabledReason)}"`}>
+                ${btnLabel}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } else if (res?.consolesError) {
+      consolesBodyHtml = `
+        <div class="error-box" style="margin-top:0;">
+          ${zh ? '读取已绑定主机列表失败：' : 'Failed to list linked Xbox consoles: '}${esc(res.consolesError)}
+        </div>
+      `;
+    } else {
+      consolesBodyHtml = `
+        <div class="install-device-card" style="justify-content:center;padding:18px;">
+          <div style="text-align:center;color:var(--text-secondary);font-size:13px;">
+            ${zh ? '当前账号下未检测到已开启远程功能的 Xbox 主机。' : 'No linked Xbox consoles with Remote Features enabled were found.'}
+          </div>
+        </div>
+      `;
+    }
+
+    bodyEl.innerHTML = `
+      <div class="install-game-banner">
+        <img src="${esc(gCover)}" alt="" referrerpolicy="no-referrer" onerror="this.src='app-icon.png'" />
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:15px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(gTitle)}</div>
+          ${gSub ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(gSub)}</div>` : ''}
+          ${bannerTags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">${bannerTags.join('')}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="install-section">
+        <div class="install-section-head">
+          <h4>🖥️ ${zh ? '下载到此电脑 (PC)' : 'Download to This PC'}</h4>
+        </div>
+        <div class="install-device-card">
+          <div class="install-device-meta">
+            <div class="install-device-title">
+              <span>💻 ${zh ? '当前 Windows 电脑' : 'This Windows PC'}</span>
+            </div>
+            <div class="install-device-sub">${pcSubHtml}</div>
+          </div>
+          <div class="install-device-actions">${pcActionsHtml}</div>
+        </div>
+      </div>
+
+      <div class="install-section">
+        <div class="install-section-head">
+          <h4>🎮 ${zh ? '远程下载到 Xbox 主机' : 'Remote Install to Xbox Console'}</h4>
+          <button class="btn btn-ghost btn-sm" data-refresh-install-targets="1">🔄 ${zh ? '刷新主机状态' : 'Refresh Consoles'}</button>
+        </div>
+        ${consolesBodyHtml}
+        <div class="install-tip-box">
+          ${zh
+            ? '💡 <strong>主机远程下载前提（同 Xbox 手机 App）</strong>：在 Xbox 主机上打开 <strong>设置 → 设备与连接 → 远程功能 → 勾选「启用远程功能」</strong>；若希望关机时也能后台自动下载，请将 <strong>常规 → 电源选项</strong> 设为「睡眠」。即使尚未购买该游戏也可提前预载，启动时再验证所有权。'
+            : '💡 <strong>Console Remote Install Tip (same as Xbox iOS App)</strong>: On your Xbox console, go to <strong>Settings → Devices &amp; connections → Remote features → Enable remote features</strong>, and set <strong>Power options</strong> to <strong>Sleep</strong> for background downloads. Works for pre-loading too!'}
+        </div>
+      </div>
+    `;
   }
 
   // --- Custom Right-Click Context Menu ---
@@ -2407,6 +2656,9 @@
     if (loc) {
       items.push({ action: 'play', label: t('ctx.play') });
       items.push({ action: 'folder', label: t('ctx.openFolder') });
+    }
+    if (game || loc?.titleId) {
+      items.push({ action: 'download', label: t('detail.downloadBtn') });
     }
     if (game?.storeProductId || loc?.storeId) {
       items.push({ action: 'store', label: t('ctx.store') });
@@ -2557,7 +2809,7 @@
 
     const badge = $('detailStatusBadge');
     badge.className = `status-badge ${st.cls}`;
-    badge.textContent = st.text;
+    badge.innerHTML = `${st.isMythic ? mythicIconSvg(13) : ''}${esc(st.text)}`;
 
     const playtimeStr = formatPlaytime(g.minutesPlayed, false);
     const playtimeTag = playtimeStr
@@ -2599,15 +2851,19 @@
 
     const installedMatch = findInstalledMatchForGame(g);
     const launchBtn = $('detailLaunchBtn');
+    const downloadBtn = $('detailDownloadBtn');
     const uninstallBtn = $('detailUninstallBtn');
     const storeBtn = $('detailStoreBtn');
     launchBtn.classList.toggle('hidden', !installedMatch);
     launchBtn.dataset.localId = installedMatch ? installedMatch.id : '';
+    if (downloadBtn) downloadBtn.classList.remove('hidden');
     uninstallBtn.classList.toggle('hidden', !installedMatch);
     uninstallBtn.dataset.localId = installedMatch ? installedMatch.id : '';
     const storeId = g.storeProductId || installedMatch?.storeId || '';
-    storeBtn.classList.toggle('hidden', !storeId);
-    storeBtn.dataset.storeId = storeId;
+    if (storeBtn) {
+      storeBtn.classList.add('hidden');
+      storeBtn.dataset.storeId = storeId;
+    }
   }
 
   function updateLangButtonsUi() {
@@ -3301,6 +3557,18 @@
         if (action === 'view' && tid) openGameDetail(tid, false, loc);
         else if (action === 'play' && loc) await launchInstalledGame(loc);
         else if (action === 'folder' && loc) await invokeHost('openInstallFolder', { installPath: loc.installPath });
+        else if (action === 'download') {
+          const gObj = tid ? state.games.find((x) => x.titleId === tid) : null;
+          const targetGame = gObj || (loc ? {
+            titleId: loc.titleId || '',
+            pfn: loc.packageFamilyName || '',
+            storeProductId: loc.storeId || '',
+            nameEn: loc.displayName,
+            nameZh: loc.displayName,
+            displayImage: loc.localIconUrl || 'app-icon.png'
+          } : null);
+          if (targetGame) openInstallTargetModal(targetGame);
+        }
         else if (action === 'store') {
           const gObj = tid ? state.games.find((x) => x.titleId === tid) : null;
           const sid = gObj?.storeProductId || loc?.storeId || '';
@@ -3344,6 +3612,98 @@
       const loc = state.installedGames.find((x) => x.id === $('detailLaunchBtn').dataset.localId);
       await launchInstalledGame(loc);
     });
+    $('detailDownloadBtn')?.addEventListener('click', () => {
+      if (state.activeGame) openInstallTargetModal(state.activeGame);
+    });
+    $('closeInstallModalBtn')?.addEventListener('click', () => closeInstallTargetModal());
+    $('installTargetModal')?.addEventListener('click', (e) => {
+      if (e.target === $('installTargetModal')) closeInstallTargetModal();
+    });
+    $('installModalBody')?.addEventListener('click', async (e) => {
+      const refreshBtn = e.target.closest('[data-refresh-install-targets]');
+      if (refreshBtn && installModalGame) {
+        openInstallTargetModal(installModalGame);
+        return;
+      }
+
+      const launchLocalBtn = e.target.closest('[data-modal-launch-local]');
+      if (launchLocalBtn) {
+        const lid = launchLocalBtn.getAttribute('data-modal-launch-local');
+        const loc = state.installedGames.find((x) => x.id === lid) || findInstalledMatchForGame(installModalGame);
+        if (loc) {
+          await launchInstalledGame(loc);
+          closeInstallTargetModal();
+        }
+        return;
+      }
+
+      const webSearchBtn = e.target.closest('[data-xbox-web-search]');
+      if (webSearchBtn) {
+        const q = encodeURIComponent(webSearchBtn.getAttribute('data-xbox-web-search') || '');
+        invokeHost('openUrl', { url: `https://www.xbox.com/search?q=${q}` });
+        return;
+      }
+
+      const pcBtn = e.target.closest('[data-pc-install]');
+      if (pcBtn) {
+        const mode = pcBtn.getAttribute('data-pc-install') || 'xboxapp';
+        const sid = pcBtn.getAttribute('data-store-id') || '';
+        if (!sid) return;
+        try {
+          const res = await invokeHost('openPcStoreInstall', { storeProductId: sid, mode });
+          showToast(
+            isZhUi()
+              ? (res?.target === 'xboxapp' ? '已唤起 Xbox PC 应用，请在弹出的页面点击安装！' : '已打开微软商店页面，请点击安装！')
+              : (res?.target === 'xboxapp' ? 'Opened Xbox PC App!' : 'Opened Microsoft Store!'),
+            'success',
+            3500
+          );
+        } catch (err) {
+          showToast(err.message, 'error', 4500);
+        }
+        return;
+      }
+
+      const pushBtn = e.target.closest('[data-console-push]');
+      if (pushBtn && !pushBtn.disabled) {
+        const deviceId = pushBtn.getAttribute('data-console-push') || '';
+        const consoleName = pushBtn.getAttribute('data-console-name') || 'Xbox';
+        const sid = pushBtn.getAttribute('data-store-id') || '';
+        if (!deviceId || !sid) return;
+
+        const storageSelect = $('installModalBody')?.querySelector(`[data-console-storage="${CSS.escape(deviceId)}"]`);
+        const storageDeviceId = storageSelect ? storageSelect.value : '';
+        const prevText = pushBtn.textContent;
+        pushBtn.disabled = true;
+        pushBtn.textContent = isZhUi() ? '⏳ 推送中...' : '⏳ Pushing...';
+
+        try {
+          const res = await invokeHost('remoteInstallToConsole', {
+            deviceId,
+            storeProductId: sid,
+            storageDeviceId
+          });
+          if (res?.ok) {
+            pushBtn.textContent = isZhUi() ? '✅ 已推送至下载队列' : '✅ Queued on Console';
+            pushBtn.classList.remove('btn-primary');
+            pushBtn.classList.add('btn-accent-soft');
+            showToast(
+              res.message || (isZhUi() ? `已向 ${consoleName} 发送远程下载指令！` : `Remote install queued on ${consoleName}!`),
+              'success',
+              5000
+            );
+          } else {
+            pushBtn.disabled = false;
+            pushBtn.textContent = prevText;
+            showToast(res?.message || (isZhUi() ? '推送失败，请确认主机已开启远程功能。' : 'Push failed.'), 'error', 5500);
+          }
+        } catch (err) {
+          pushBtn.disabled = false;
+          pushBtn.textContent = prevText;
+          showToast(err.message, 'error', 5500);
+        }
+      }
+    });
     $('detailUninstallBtn').addEventListener('click', async () => {
       const loc = state.installedGames.find((x) => x.id === $('detailUninstallBtn').dataset.localId);
       await uninstallInstalledGame(loc);
@@ -3373,7 +3733,7 @@
         const idx = state.games.findIndex((g) => g.titleId === updated.titleId);
         if (idx >= 0) state.games[idx] = updated;
         renderDetailHero();
-        showToast(isZhUi() ? '已标记为曾全成就，将纳入「新增成就/DLC」追踪！' : 'Marked as previously 100%!', 'success');
+        showToast(isZhUi() ? '已标记为曾神话，将纳入「新增成就/DLC」追踪！' : 'Marked as previously Mythic!', 'success');
       } catch (err) { showToast(err.message, 'error'); }
     });
 
@@ -3525,7 +3885,9 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         hideContextMenu();
-        if (!$('settingsModal').classList.contains('hidden')) {
+        if (!$('installTargetModal')?.classList.contains('hidden')) {
+          closeInstallTargetModal();
+        } else if (!$('settingsModal').classList.contains('hidden')) {
           $('settingsModal').classList.add('hidden');
         } else if (!$('detailView').classList.contains('hidden')) {
           returnFromDetailView();

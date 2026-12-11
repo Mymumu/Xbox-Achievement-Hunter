@@ -9,7 +9,7 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 
 一款专为 **Xbox / PC 成就党** 打造的轻量级开源 Windows 桌面成就追踪与多号游戏库管理工具（基于 .NET 9 WPF + WebView2，单文件绿色版仅约 2 MB，免安装双击即用）。
 
-👉 **[Download Latest Release / 下载最新版本 (v1.10.3)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
+👉 **[Download Latest Release / 下载最新版本 (v1.11.0)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
   <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
@@ -33,9 +33,13 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
   - Opens every game in **English** by default (ideal for searching guides), with one-click toggle to **Simplified Chinese** or **Bilingual stacked view**.
   - Built-in **Free Auto-Translation** (Google GTX + MyMemory) plus configurable **DeepL API** (`:fx` Free & Pro) and **OpenAI-Compatible APIs** (GPT / DeepSeek / Ollama), all cached locally.
   - One-click **Copy EN Name** and direct guide search on **TrueAchievements / Google / Bilibili**.
-- **🚨 100% Perfect Tracking & New DLC Regression Alerts**
-  - Smart filters for **In Progress (`进行中`)**, **100% Completed (`已全成就`)**, **Almost Done (`≥75%`)**, **Watchlist (`重点监控`)**, and **Ignored (`已忽略`)**.
-  - Remembers games you reached 100% on — if a developer later adds DLC achievements, the app automatically highlights them in **New DLC / Lost 100% (`新增成就/DLC`)**.
+- **🚨 ✦ Mythic Achievement Tracking & New DLC Regression Alerts**
+  - Fully embraces Xbox's **✦ Mythic (`神话成就`)** completion branding with emerald-gold 4-point star badges across all views.
+  - Smart filters for **In Progress (`进行中`)**, **✦ Mythic (`✦ 已神话`)**, **Almost Mythic (`≥75%`)**, **Watchlist (`重点监控`)**, and **Ignored (`已忽略`)**.
+  - Remembers games you reached 100% Mythic on — if a developer later adds DLC achievements, the app automatically highlights them in **New DLC / Lost Mythic (`新增成就/DLC`)**.
+- **📥 Remote Download to Xbox Console or PC (Xbox iOS App Style)**
+  - Available in every game's detail view and right-click menu across all libraries: automatically resolves Microsoft Store Product IDs via DisplayCatalog.
+  - Lists your linked **Xbox Consoles** (power state, storage drives & free space, install status) via official Xbox Remote Management APIs (`xccs.xboxlive.com`) to push remote installs directly to a chosen drive — or launches **Xbox PC App / Microsoft Store** on your PC.
 - **🛍️ Owned Unplayed Library & Multi-Account Store Aggregation**
   - Imports all purchased-but-unplayed digital games from **Microsoft Store Collections + DisplayCatalog**, automatically expanding bundles, detecting Play Anywhere, and strictly filtering to **base games only** (`ProductKind == "Game"` — no DLC/character-pack clutter!).
   - **Multi-Account Support (Primary + Regional/Shared Alts)**: Link multiple Microsoft Store accounts (e.g., Primary + regional alt) via an **in-app isolated InPrivate WebView2 window** (`AllowSingleSignOnUsingOSPrimaryAccount = false`, auto-wiped temp profile) without affecting your primary Xbox profile or system browser.
@@ -92,6 +96,7 @@ You can also test a custom `.json` pack without recompiling by dropping it into 
 
 Full detailed release notes are also available directly inside the app under **Settings → About & Changelog (`设置 → 关于与更新日志`)**:
 
+- **v1.11.0**: Added **📥 Download to Xbox Console / PC** (Xbox iOS app style) across all libraries & context menu — resolves Store Product IDs, lists linked Xbox consoles with power state & storage free space to push remote installs via `xccs.xboxlive.com`, and opens Xbox PC App / Microsoft Store locally; plus full **✦ Xbox Mythic (`神话成就`)** visual & copy upgrade across all views.
 - **v1.10.3**: Smart dead-proxy auto-fallback (`ResilientHttpHandler`) — respects active system proxies while seamlessly falling back to direct connection when a stale loopback proxy (e.g. `127.0.0.1:10808`) refuses connections.
 - **v1.10.2**: Fixed root CSS scroll container (`window.scrollY` now works accurately when returning to Stats/Yearly Recap), aligned the default Mythic Trophy Wall to a clean 2×5 (10-game) grid matching the Top 5 panel height.
 - **v1.10.1**: Fixed historical year attribution for uncached completed games (prioritizes exact unlock timestamp -> `LastTimePlayedUtc`), and instantly preserves scroll position + focus highlight when returning to Stats / Yearly Recap.

@@ -43,7 +43,7 @@
               <span class="gs-chip"><span class="g-dot">G</span><span id="profileGamerscore">0</span></span>
             </div>
             <div class="profile-stats-mini">
-              <span id="statCompleted">0 全成就</span>
+              <span id="statCompleted">0 已神话</span>
               <span class="sep">·</span>
               <span id="statIncomplete">0 进行中</span>
               <span class="sep">·</span>
@@ -76,7 +76,7 @@
         <img src="app-icon.png" alt="Xbox Achievement Hunter" class="login-logo" />
         <h1 data-i18n="login.welcome">欢迎使用 Xbox 成就猎人</h1>
         <p class="login-desc" data-i18n="login.desc">
-          专为 Xbox 成就党打造：一眼看清最近游玩是否全成就、自动追踪新增 DLC 成就、本地缓存秒开，点开成就默认英文查攻略、一键秒切中文！
+          专为 Xbox 成就党打造：一眼看清最近游玩是否已神话、自动追踪新增 DLC 成就、本地缓存秒开，点开成就默认英文查攻略、一键秒切中文！
         </p>
 
         <div class="feature-grid">
@@ -91,7 +91,7 @@
             <span class="fi-icon">🚨</span>
             <div>
               <strong data-i18n="login.f2Title">新增成就防漏提醒</strong>
-              <p data-i18n="login.f2Desc">曾经全成就的游戏更新 DLC 后自动标红预警</p>
+              <p data-i18n="login.f2Desc">曾经神话的游戏更新 DLC 后自动标红预警</p>
             </div>
           </div>
           <div class="feature-item">
@@ -144,8 +144,8 @@
         <div class="alert-banner-left">
           <span class="alert-icon">🚨</span>
           <div>
-            <strong id="lostBannerTitle">发现曾全成就的游戏新增了成就！</strong>
-            <p id="lostBannerSub">这些游戏已掉出 100% 全成就状态，点击立即筛选查漏补缺。</p>
+            <strong id="lostBannerTitle">发现曾神话的游戏新增了成就！</strong>
+            <p id="lostBannerSub">这些游戏已掉出 100% 神话状态，点击立即筛选查漏补缺。</p>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
@@ -173,8 +173,8 @@
       <section id="recentSection" class="recent-section">
         <div class="section-header">
           <div class="section-title-group">
-            <h2 data-i18n="recent.title">🕒 最近游玩 · 全成就速览</h2>
-            <span class="section-hint" data-i18n="recent.hint">一眼确认最新玩的几款游戏是否已全成就</span>
+            <h2 data-i18n="recent.title">🕒 最近游玩 · 神话速览</h2>
+            <span class="section-hint" data-i18n="recent.hint">一眼确认最新玩的几款游戏是否已达成神话成就</span>
           </div>
           <div class="section-actions">
             <button id="hydrateRecentBtn" class="btn btn-sm btn-ghost" data-i18n="recent.hydrateBtn" data-i18n-title="recent.hydrateTitle" title="批量拉取前 12 款最近游戏的精确成就总数与双语详情">
@@ -190,11 +190,11 @@
       <section class="toolbar-card">
         <div class="filter-pills" id="libraryFilterPills">
           <button class="pill active" data-filter="all"><span data-i18n="filter.all">全部游戏</span> <span class="pill-count" data-count="all">0</span></button>
-          <button class="pill" data-filter="incomplete" data-i18n-title="filter.inProgressTitle" title="仅显示已解锁至少 1 个成就且尚未 100% 全成就的游戏"><span data-i18n="filter.inProgress">🎯 进行中</span> <span class="pill-count" data-count="incomplete">0</span></button>
-          <button class="pill" data-filter="completed"><span data-i18n="filter.completed">🏆 已全成就</span> <span class="pill-count" data-count="completed">0</span></button>
+          <button class="pill" data-filter="incomplete" data-i18n-title="filter.inProgressTitle" title="仅显示已解锁至少 1 个成就且尚未 100% 神话的游戏"><span data-i18n="filter.inProgress">🎯 进行中</span> <span class="pill-count" data-count="incomplete">0</span></button>
+          <button class="pill" data-filter="completed"><span data-i18n="filter.completed">✦ 已神话</span> <span class="pill-count" data-count="completed">0</span></button>
           <button class="pill" data-filter="unplayedOwned" data-i18n-title="filter.unplayedOwnedTitle"><span data-i18n="filter.unplayedOwned">🛍️ 已拥有未玩</span> <span class="pill-count" data-count="unplayedOwned">0</span></button>
           <button class="pill pill-alert" data-filter="newdlc"><span data-i18n="filter.newdlc">🚨 新增成就/DLC</span> <span class="pill-count" data-count="newdlc">0</span></button>
-          <button class="pill" data-filter="almost"><span data-i18n="filter.almost">🔥 差一点全成就 (≥75%)</span> <span class="pill-count" data-count="almost">0</span></button>
+          <button class="pill" data-filter="almost"><span data-i18n="filter.almost">🔥 差一点神话 (≥75%)</span> <span class="pill-count" data-count="almost">0</span></button>
           <button class="pill" data-filter="watchlist"><span data-i18n="filter.watchlist">⭐ 重点监控</span> <span class="pill-count" data-count="watchlist">0</span></button>
           <button class="pill" data-filter="installed"><span data-i18n="filter.installed">💿 本地已安装</span> <span class="pill-count" data-count="installed">0</span></button>
           <button class="pill" data-filter="ignored" data-i18n-title="filter.ignoredTitle" title="查看被你忽略/隐藏的游戏"><span data-i18n="filter.ignored">🚫 已忽略</span> <span class="pill-count" data-count="ignored">0</span></button>
@@ -264,7 +264,7 @@
       <section class="local-hero-bar">
         <div>
           <h2 data-i18n="local.title">💿 本地已安装 Xbox 游戏库</h2>
-          <p id="localSummarySub" class="section-hint">自动扫描本机已安装的 Xbox / Game Pass 游戏，可直接启动并核对全成就状态</p>
+          <p id="localSummarySub" class="section-hint">自动扫描本机已安装的 Xbox / Game Pass 游戏，可直接启动并核对神话成就状态</p>
         </div>
         <div class="local-hero-actions">
           <button id="localSignInPromptBtn" class="btn btn-accent-soft hidden" data-i18n="local.signInPrompt">🎮 登录账号以显示成就进度</button>
@@ -276,7 +276,7 @@
         <div class="filter-pills" id="localFilterPills">
           <button class="pill active" data-local-filter="all"><span data-i18n="local.filterAll">全部已安装</span> <span class="pill-count" data-local-count="all">0</span></button>
           <button class="pill" data-local-filter="incomplete"><span data-i18n="local.filterInProgress">🎯 进行中</span> <span class="pill-count" data-local-count="incomplete">0</span></button>
-          <button class="pill" data-local-filter="completed"><span data-i18n="local.filterCompleted">🏆 已全成就·可卸载</span> <span class="pill-count" data-local-count="completed">0</span></button>
+          <button class="pill" data-local-filter="completed"><span data-i18n="local.filterCompleted">✦ 已神话·可卸载</span> <span class="pill-count" data-local-count="completed">0</span></button>
           <button class="pill" data-local-filter="unstarted"><span data-i18n="local.filterUnstarted">🆕 尚未开始</span> <span class="pill-count" data-local-count="unstarted">0</span></button>
         </div>
 
@@ -311,7 +311,7 @@
       <section class="local-hero-bar">
         <div>
           <h2 data-i18n="stats.title">📊 成就统计与年度总结</h2>
-          <p class="section-hint" data-i18n="stats.subtitle">聚合神话全成就荣誉榜、近 12 个月解锁趋势与历年 My Year on Xbox 年度战绩总结</p>
+          <p class="section-hint" data-i18n="stats.subtitle">聚合神话成就荣誉榜、近 12 个月解锁趋势与历年 My Year on Xbox 年度战绩总结</p>
         </div>
         <div class="local-hero-actions">
           <button id="hydrateMissingStatsBtn" class="btn btn-accent-soft btn-sm hidden">⚡ 补齐未缓存明细</button>
@@ -337,7 +337,7 @@
         <div class="stats-panel">
           <div class="section-header" style="margin-bottom:12px;">
             <div class="section-title-group">
-              <h2 id="statsMythicHeading" data-i18n="stats.mythicTitle">✦ 神话全成就时间线</h2>
+              <h2 id="statsMythicHeading" data-i18n="stats.mythicTitle">✦ 神话成就时间线</h2>
               <span id="statsMythicCountHint" class="section-hint"></span>
             </div>
           </div>
@@ -361,7 +361,7 @@
         <div class="yearly-header-bar">
           <div class="section-title-group">
             <h2 data-i18n="stats.yearlyTitle">🗓️ 历年年度总结 · My Year on Xbox</h2>
-            <span class="section-hint" data-i18n="stats.yearlyHint">按年份回顾每一年的成就点数、神话全成就、最肝月份、最长连击与时长榜</span>
+            <span class="section-hint" data-i18n="stats.yearlyHint">按年份回顾每一年的成就点数、神话成就、最肝月份、最长连击与时长榜</span>
           </div>
           <div class="yearly-header-controls">
             <div id="yearlyPills" class="yearly-pills"></div>
@@ -378,11 +378,12 @@
         <button id="backToLibraryBtn" class="btn btn-ghost" data-i18n="detail.backBtn">← 返回游戏库 (Esc)</button>
         <div class="detail-nav-actions">
           <button id="detailLaunchBtn" class="btn btn-primary hidden" data-i18n="detail.launchBtn">▶ 启动游戏</button>
+          <button id="detailDownloadBtn" class="btn btn-accent-soft" data-i18n="detail.downloadBtn">📥 下载到主机 / PC</button>
           <button id="detailUninstallBtn" class="btn btn-danger-soft hidden" data-i18n="detail.uninstallBtn">🗑️ 卸载</button>
           <button id="detailStoreBtn" class="btn btn-ghost hidden" data-i18n="detail.storeBtn">🛒 微软商店</button>
           <button id="detailWatchlistBtn" class="btn btn-ghost">☆ 重点监控</button>
           <button id="detailIgnoreBtn" class="btn btn-ghost">🚫 忽略</button>
-          <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾全成就</button>
+          <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾神话</button>
           <button id="detailRefreshBtn" class="btn btn-secondary" data-i18n="detail.refreshBtn">🔄 刷新该游戏成就</button>
         </div>
       </div>
@@ -480,7 +481,7 @@
         <div class="modal-header">
           <div style="display:flex;align-items:center;gap:10px;">
             <h3 data-i18n="settings.title">⚙️ 设置与缓存管理</h3>
-            <span id="settingsHeaderVersionBadge" class="version-pill">v1.10.3</span>
+            <span id="settingsHeaderVersionBadge" class="version-pill">v1.11.0</span>
           </div>
           <button id="closeSettingsBtn" class="icon-close">✕</button>
         </div>
@@ -594,6 +595,17 @@
           <!-- Tab 3: About & Changelog -->
           <div id="settingsTabAbout" class="settings-tab-panel hidden"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- Download to Console / PC Modal (Xbox iOS style) -->
+    <div id="installTargetModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h3 id="installModalTitle">📥 下载到主机或 PC</h3>
+          <button id="closeInstallModalBtn" class="icon-close">✕</button>
+        </div>
+        <div id="installModalBody" class="modal-body"></div>
       </div>
     </div>
 
