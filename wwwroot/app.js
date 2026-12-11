@@ -2771,9 +2771,9 @@
       }
       state.activeAchievements = Array.isArray(res.achievements) ? res.achievements : [];
       renderDetailHero();
-      updateTranslateButtonVisibility();
       updateAchCounts();
       renderAchievementsList();
+      maybeAutoTranslateMissingChinese();
 
       if (forceRefresh) {
         showToast(isZhUi() ? '已刷新该游戏的最新成就进度！' : 'Refreshed achievements!', 'success');
@@ -3082,16 +3082,71 @@
     document.querySelectorAll('#langSegment .seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-lang') === state.achLang);
     });
-    $('quickFlipLangBtn').textContent = state.achLang === 'en' ? t('detail.flipToZh') : t('detail.flipToEn');
-    updateTranslateButtonVisibility();
     if (state.activeGame) renderDetailHero();
   }
 
-  function updateTranslateButtonVisibility() {
-    const btn = $('translateMissingBtn');
+  async function maybeAutoTranslateMissingChinese() {
+    if (!state.activeGame || state.isTranslating) return;
+    if (state.achLang !== 'zh' && state.achLang !== 'both') return;
+    if (!state.activeAchievements.length) return;
+
     const missingZh = state.activeAchievements.some((a) => !a.hasOfficialZh && !a.isMachineTranslatedZh);
-    const shouldShow = (state.achLang === 'zh' || state.achLang === 'both') && missingZh;
-    btn.classList.toggle('hidden', !shouldShow);
+    if (!missingZh) return;
+
+    const targetTitleId = state.activeGame.titleId;
+    state.isTranslating = true;
+    const badge = $('autoTranslateBadge');
+    if (badge) {
+      badge.textContent = isZhUi() ? '⏳ 正在自动翻译中文...' : '⏳ Auto-translating...';
+      badge.classList.remove('hidden');
+    }
+
+    try {
+      const res = await invokeHost('translateGameAchievements', { titleId: targetTitleId });
+      if (state.activeGame?.titleId === targetTitleId && Array.isArray(res.achievements)) {
+        state.activeAchievements = res.achievements;
+        renderAchievementsList();
+        if (res.translatedCount > 0) {
+          showToast(
+            isZhUi()
+              ? `已自动翻译 ${res.translatedCount} 条缺失中文成就并本地缓存！`
+              : `Auto-translated ${res.translatedCount} achievements!`,
+            'success',
+            2800
+          );
+        }
+      }
+    } catch (err) {
+      showToast(err.message, 'error', 4500);
+    } finally {
+      state.isTranslating = false;
+      badge?.classList.add('hidden');
+    }
+  }
+
+  async function copyTextSafe(text) {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
   }
 
   function updateAchFilterPillsUi() {
@@ -3255,12 +3310,8 @@
               <div class="ach-meta-left">
                 ${unlockTime}
                 ${rarityBadge}
-              </div>
-              <div class="ach-actions">
-                <button class="mini-btn" data-copy-en="${esc(a.nameEn)}">${esc(t('ach.copyEn'))}</button>
-                <button class="mini-btn" data-guide-ta="${esc(a.nameEn)}">${esc(t('ach.taGuide'))}</button>
-                <button class="mini-btn" data-guide-google="${esc(a.nameEn)}">${esc(t('ach.googleGuide'))}</button>
-                <button class="mini-btn" data-guide-bili="${esc(a.nameZh || a.nameEn)}">${esc(t('ach.biliGuide'))}</button>
+                <button class="ach-inline-btn" data-copy-en="${esc(a.nameEn)}" title="${esc(t('ach.copyEn'))}">${esc(isZhUi() ? '复制' : 'Copy')}</button>
+                <button class="ach-inline-btn ach-inline-search" data-guide-google="${esc(a.nameEn)}" title="${esc(t('ach.googleGuide'))}">🔎</button>
               </div>
             </div>
           </div>
@@ -3850,8 +3901,7 @@
     $('copyDetailTitleBtn')?.addEventListener('click', async () => {
       const text = ($('detailTitlePrimary')?.textContent || '').trim();
       if (!text || text === '--') return;
-      try {
-        await navigator.clipboard.writeText(text);
+      if (await copyTextSafe(text)) {
         const btn = $('copyDetailTitleBtn');
         btn.classList.add('copied');
         btn.innerHTML = `✅ <span>${esc(t('detail.copiedTitle'))}</span>`;
@@ -3861,15 +3911,14 @@
           btn.classList.remove('copied');
           btn.innerHTML = `📋 <span data-i18n="detail.copyTitle">${esc(t('detail.copyTitle'))}</span>`;
         }, 1600);
-      } catch {}
+      }
     });
     $('detailTitleSecondary')?.addEventListener('click', async () => {
       const text = ($('detailTitleSecondary')?.textContent || '').trim();
       if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
+      if (await copyTextSafe(text)) {
         showToast(`📋 ${text}`, 'success', 2000);
-      } catch {}
+      }
     });
     $('detailLaunchBtn').addEventListener('click', async () => {
       const loc = state.installedGames.find((x) => x.id === $('detailLaunchBtn').dataset.localId);
@@ -3940,38 +3989,14 @@
       } catch (err) { showToast(err.message, 'error'); }
     });
 
-    // Bilingual Language Segment & One-Click Flip
+    // Bilingual Language Segment (auto-translates missing Chinese when switching to zh / both)
     $('langSegment').addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
       state.achLang = btn.getAttribute('data-lang') || 'en';
       updateLangButtonsUi();
       renderAchievementsList();
-    });
-    $('quickFlipLangBtn').addEventListener('click', () => {
-      state.achLang = state.achLang === 'en' ? 'zh' : 'en';
-      updateLangButtonsUi();
-      renderAchievementsList();
-    });
-    $('translateMissingBtn').addEventListener('click', async () => {
-      if (!state.activeGame || state.isTranslating) return;
-      state.isTranslating = true;
-      const btn = $('translateMissingBtn');
-      btn.disabled = true;
-      btn.textContent = t('detail.translating');
-      try {
-        const res = await invokeHost('translateGameAchievements', { titleId: state.activeGame.titleId });
-        if (Array.isArray(res.achievements)) state.activeAchievements = res.achievements;
-        updateTranslateButtonVisibility();
-        renderAchievementsList();
-        showToast(isZhUi() ? `已完成 ${res.translatedCount || 0} 条成就的中文翻译并本地缓存！` : `Translated ${res.translatedCount || 0} achievements!`, 'success');
-      } catch (err) {
-        showToast(err.message, 'error', 5000);
-      } finally {
-        state.isTranslating = false;
-        btn.disabled = false;
-        btn.textContent = t('detail.translateBtn');
-      }
+      maybeAutoTranslateMissingChinese();
     });
 
     // Achievement Filters & Search
@@ -4006,16 +4031,10 @@
       const copyBtn = e.target.closest('[data-copy-en]');
       if (copyBtn) {
         const text = copyBtn.getAttribute('data-copy-en') || '';
-        try {
-          await navigator.clipboard.writeText(text);
+        const copied = await copyTextSafe(text);
+        if (copied) {
           showToast(`📋 ${text}`, 'success', 1800);
-        } catch {}
-        return;
-      }
-      const taBtn = e.target.closest('[data-guide-ta]');
-      if (taBtn && state.activeGame) {
-        const q = encodeURIComponent(`"${state.activeGame.nameEn || state.activeGame.nameZh || ''}" "${taBtn.getAttribute('data-guide-ta') || ''}" site:trueachievements.com`);
-        invokeHost('openUrl', { url: `https://www.google.com/search?q=${q}` });
+        }
         return;
       }
       const gBtn = e.target.closest('[data-guide-google]');
@@ -4023,11 +4042,6 @@
         const q = encodeURIComponent(`"${state.activeGame.nameEn || state.activeGame.nameZh || ''}" "${gBtn.getAttribute('data-guide-google') || ''}" xbox achievement guide`);
         invokeHost('openUrl', { url: `https://www.google.com/search?q=${q}` });
         return;
-      }
-      const biliBtn = e.target.closest('[data-guide-bili]');
-      if (biliBtn && state.activeGame) {
-        const q = encodeURIComponent(`${state.activeGame.nameZh || state.activeGame.nameEn || ''} ${biliBtn.getAttribute('data-guide-bili') || ''} 成就 攻略`);
-        invokeHost('openUrl', { url: `https://search.bilibili.com/all?keyword=${q}` });
       }
     });
 
