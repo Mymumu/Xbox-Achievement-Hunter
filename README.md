@@ -9,7 +9,7 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 
 一款专为 **Xbox / PC 成就党** 打造的轻量级开源 Windows 桌面成就追踪与多号游戏库管理工具（基于 .NET 9 WPF + WebView2，单文件绿色版仅约 2 MB，免安装双击即用）。
 
-👉 **[Download Latest Release / 下载最新版本 (v1.11.0)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
+👉 **[Download Latest Release / 下载最新版本 (v1.11.1)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
   <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
@@ -96,6 +96,7 @@ You can also test a custom `.json` pack without recompiling by dropping it into 
 
 Full detailed release notes are also available directly inside the app under **Settings → About & Changelog (`设置 → 关于与更新日志`)**:
 
+- **v1.11.1**: Added per-account **🔒 Manual Sync Only** protection for all Microsoft Store accounts (both Primary & shared/regional alts default to Manual Only — completely skipped during startup & Fast Sync with zero Store token refreshes while keeping cached games) plus a per-account **🔄 Sync** button in Settings.
 - **v1.11.0**: Added **📥 Download to Xbox Console / PC** (Xbox iOS app style) across all libraries & context menu — resolves Store Product IDs, lists linked Xbox consoles with power state & storage free space to push remote installs via `xccs.xboxlive.com`, and opens Xbox PC App / Microsoft Store locally; plus full **✦ Xbox Mythic (`神话成就`)** visual & copy upgrade across all views.
 - **v1.10.3**: Smart dead-proxy auto-fallback (`ResilientHttpHandler`) — respects active system proxies while seamlessly falling back to direct connection when a stale loopback proxy (e.g. `127.0.0.1:10808`) refuses connections.
 - **v1.10.2**: Fixed root CSS scroll container (`window.scrollY` now works accurately when returning to Stats/Yearly Recap), aligned the default Mythic Trophy Wall to a clean 2×5 (10-game) grid matching the Top 5 panel height.

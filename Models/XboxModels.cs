@@ -339,6 +339,12 @@ public sealed class StoreAccountEntry
     public DateTimeOffset AddedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset LastSyncedUtc { get; set; } = DateTimeOffset.MinValue;
     public int LastOwnedCount { get; set; }
+    /// <summary>
+    /// When true, this store account is completely skipped during startup auto-sync and Fast Sync
+    /// (zero network requests / zero token refreshes for this account). Nullable so existing alt
+    /// accounts seamlessly default to true upon upgrade while primary accounts default to false.
+    /// </summary>
+    public bool? ManualSyncOnly { get; set; }
 }
 
 public sealed class StoreAccountDto
@@ -350,6 +356,7 @@ public sealed class StoreAccountDto
     public bool IsPrimaryAccount { get; set; }
     public string LastSyncedUtc { get; set; } = "";
     public int LastOwnedCount { get; set; }
+    public bool ManualSyncOnly { get; set; }
 }
 
 public sealed class XboxStorageDeviceDto
@@ -398,7 +405,7 @@ public sealed class RemoteInstallResultDto
 
 public sealed class AppBootstrapDto
 {
-    public string AppVersion { get; set; } = "1.11.0";
+    public string AppVersion { get; set; } = "1.11.1";
     public bool IsLoggedIn { get; set; }
     public bool HasStoreCollectionsAuth { get; set; }
     public bool NeedsStoreAuthForOwned { get; set; }

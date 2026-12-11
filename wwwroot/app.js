@@ -34,7 +34,7 @@
   let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.11.0',
+    appVersion: '1.11.1',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -653,7 +653,7 @@
           title: '🛍️ 3. 微软商店「已拥有未玩」与多号聚合（如阿根廷小号）',
           items: [
             '<strong>自动聚合已购本体</strong>：授权微软商店后自动读取账号下所有已买断且未玩过的游戏本体，自动拆解合集捆绑包并过滤掉 DLC/角色包/消耗品。',
-            '<strong>支持绑定多个共享/小号</strong>：在「常规设置 → 微软商店已购库存账号」填入备注名（如“阿根廷小号”），点击「🕵️ 添加商店账号（隐私窗口）」，在纯无痕隔离窗口登录小号即可，完全不影响大号与系统浏览器。',
+            '<strong>支持绑定多个共享/小号与「🔒 仅手动同步」保护</strong>：在「常规设置 → 微软商店已购库存账号」填入备注名（如“阿根廷小号”），点击「🕵️ 添加商店账号（隐私窗口）」在隔离窗口登录。大号与副号商店库存均默认开启「🔒 仅手动同步」（可随时一键恢复自动），平时启动或快速同步完全不刷新商店令牌，已同步库存完整保留在本地；买新游戏后按需点对应账号旁的「🔄 单独同步」即可。',
             '<strong>按来源与购入时间筛选</strong>：绑定 2 个及以上商店账号后，工具栏会自动出现「商店来源」筛选器，游戏卡片也会标注所属账号；排序支持按「购入时间 新→旧 / 旧→新」。'
           ]
         },
@@ -730,6 +730,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '商店库存账号（大号 / 副号）「🔒 仅手动同步」保护与单账号按需同步',
+          items: [
+            '所有已绑定的微软商店账号（含大号主号与共享/跨区副号）均默认启用「🔒 仅手动同步」模式（可随时在设置中一键切换「⏸ 仅手动 / ⚡ 恢复自动」）：开启后，日常打开软件或点击右上角「⚡ 快速同步」仅刷新主号成就与时长，完全跳过商店账号令牌刷新与库存请求，已同步到本地的已购游戏完整保留。',
+            '设置页每个商店账号（大号与副号）均新增「🔄 单独同步」按钮，新购入游戏时可随时按需单独同步指定账号一次。'
+          ]
+        },
+        {
+          ver: 'v1.11.0',
           title: '一键下载到 Xbox 主机 / PC（仿 Xbox iOS 端）· 全面升级「✦ 神话成就」',
           items: [
             '全新「📥 下载到主机 / PC」功能：在所有库的游戏明细页（及右键菜单）支持自动解析微软商店商品 ID，读取账号绑定的 Xbox 主机列表（显示开机/睡眠状态、各硬盘剩余空间与是否已安装），调用官方 Xbox 远程管理接口一键推送安装到指定主机硬盘；同时支持一键唤起 Xbox PC 应用 / 微软商店在本机安装。',
@@ -878,6 +886,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Per-Account "🔒 Manual Sync Only" Protection & Single-Account Sync (Primary & Alts)',
+          items: [
+            'All bound Microsoft Store accounts (both Primary and shared/alt accounts) now default to "🔒 Manual Sync Only" (toggleable per account in Settings): skipped during startup auto-sync and Fast Sync with zero Store token refreshes while keeping all cached owned games intact.',
+            'Added a per-account "🔄 Sync" button on every Store account in Settings to manually refresh any individual account on demand.'
+          ]
+        },
+        {
+          ver: 'v1.11.0',
           title: 'Download to Xbox Console / PC (Xbox iOS Style) · Full ✦ Mythic Rebrand',
           items: [
             'Added "📥 Download to Console / PC" across all libraries & context menu: automatically resolves Microsoft Store Product IDs, lists linked Xbox consoles (power state, storage drives & free space, install status) to push remote installs via official Xbox Remote Management APIs, and launches Xbox PC App / Microsoft Store for local PC installs.',
@@ -1085,15 +1101,19 @@
       return;
     }
 
+    const zh = isZhUi();
     listEl.innerHTML = accounts.map((acc) => {
       const badge = acc.isPrimaryAccount
-        ? `<span class="status-badge badge-complete">${isZhUi() ? '主号' : 'Primary'}</span>`
-        : `<span class="status-badge badge-owned-unplayed">${isZhUi() ? '共享/副号' : 'Shared / Alt'}</span>`;
+        ? `<span class="status-badge badge-complete">${zh ? '主号' : 'Primary'}</span>`
+        : `<span class="status-badge badge-owned-unplayed">${zh ? '共享/副号' : 'Shared / Alt'}</span>`;
+      const syncModeBadge = acc.manualSyncOnly
+        ? `<span class="status-badge badge-incomplete" title="${esc(zh ? '自动同步与快速同步将完全跳过此账号，不刷新令牌、不产生访问记录；已缓存游戏照常保留' : 'Skipped during auto-sync & Fast Sync (zero token refreshes); cached games remain')}">🔒 ${zh ? '仅手动同步' : 'Manual Only'}</span>`
+        : `<span class="status-badge badge-installed" title="${esc(zh ? '跟随软件启动与「快速同步」自动拉取最新库存' : 'Automatically synced on startup & Fast Sync')}">⚡ ${zh ? '自动同步' : 'Auto Sync'}</span>`;
       const parts = [];
       if (acc.gamertag) parts.push(`Xbox: ${acc.gamertag}`);
-      if (acc.lastOwnedCount > 0) parts.push(isZhUi() ? `${acc.lastOwnedCount} 项已购商品` : `${acc.lastOwnedCount} Store items`);
-      if (acc.lastSyncedUtc) parts.push((isZhUi() ? '同步于 ' : 'Synced ') + formatRelativeTime(acc.lastSyncedUtc));
-      const sub = parts.join(' · ') || (isZhUi() ? '已授权，点击快速同步即可拉取库存' : 'Authorized — click Fast Sync to fetch');
+      if (acc.lastOwnedCount > 0) parts.push(zh ? `${acc.lastOwnedCount} 项已购商品` : `${acc.lastOwnedCount} Store items`);
+      if (acc.lastSyncedUtc) parts.push((zh ? '同步于 ' : 'Synced ') + formatRelativeTime(acc.lastSyncedUtc));
+      const sub = parts.join(' · ') || (zh ? '已授权，点击右侧「单独同步」即可拉取库存' : 'Authorized — click Sync to fetch');
 
       return `
         <div class="store-account-item">
@@ -1101,12 +1121,15 @@
             <div class="store-account-name-row">
               <span class="store-account-label">${esc(acc.label || acc.gamertag || 'Store Account')}</span>
               ${badge}
+              ${syncModeBadge}
             </div>
             <div class="store-account-sub">${esc(sub)}</div>
           </div>
           <div class="store-account-actions">
-            <button class="btn btn-ghost btn-sm" data-rename-store-acc="${esc(acc.id)}" data-current-label="${esc(acc.label || '')}" title="${isZhUi() ? '修改备注名' : 'Rename'}">✏️ ${isZhUi() ? '改名' : 'Rename'}</button>
-            <button class="btn btn-danger-soft btn-sm" data-remove-store-acc="${esc(acc.id)}" data-current-label="${esc(acc.label || '')}" title="${isZhUi() ? '解除绑定' : 'Remove'}">🗑️ ${isZhUi() ? '解绑' : 'Remove'}</button>
+            <button class="btn btn-secondary btn-sm" data-sync-store-acc="${esc(acc.id)}" data-current-label="${esc(acc.label || '')}" title="${esc(zh ? '仅同步此账号的已购库存' : 'Sync only this account now')}">🔄 ${zh ? '单独同步' : 'Sync'}</button>
+            <button class="btn btn-ghost btn-sm" data-toggle-store-sync="${esc(acc.id)}" data-next-manual="${acc.manualSyncOnly ? '0' : '1'}" data-current-label="${esc(acc.label || '')}" title="${esc(acc.manualSyncOnly ? (zh ? '恢复跟随快速同步自动刷新' : 'Enable automatic sync') : (zh ? '暂停自动同步（日常零连接，仅手动同步）' : 'Pause auto-sync (manual only)'))}">${acc.manualSyncOnly ? (zh ? '⚡ 恢复自动' : '⚡ Auto') : (zh ? '⏸ 仅手动' : '⏸ Pause')}</button>
+            <button class="btn btn-ghost btn-sm" data-rename-store-acc="${esc(acc.id)}" data-current-label="${esc(acc.label || '')}" title="${zh ? '修改备注名' : 'Rename'}">✏️ ${zh ? '改名' : 'Rename'}</button>
+            <button class="btn btn-danger-soft btn-sm" data-remove-store-acc="${esc(acc.id)}" data-current-label="${esc(acc.label || '')}" title="${zh ? '解除绑定' : 'Remove'}">🗑️ ${zh ? '解绑' : 'Remove'}</button>
           </div>
         </div>
       `;
@@ -3312,6 +3335,59 @@
       startStoreCollectionsAuth(lbl);
     });
     $('storeAccountsList')?.addEventListener('click', async (e) => {
+      const syncBtn = e.target.closest('[data-sync-store-acc]');
+      if (syncBtn && !syncBtn.disabled) {
+        const id = syncBtn.getAttribute('data-sync-store-acc');
+        const cur = syncBtn.getAttribute('data-current-label') || '';
+        const prevText = syncBtn.textContent;
+        syncBtn.disabled = true;
+        syncBtn.textContent = isZhUi() ? '⏳ 同步中...' : '⏳ Syncing...';
+        try {
+          const res = await invokeHost('syncSingleStoreAccount', { id });
+          if (Array.isArray(res.storeAccounts)) state.storeAccounts = res.storeAccounts;
+          if (Array.isArray(res.games)) state.games = res.games;
+          renderStoreAuthUi();
+          renderLibraryAll();
+          updateHeaderStats();
+          showToast(
+            isZhUi()
+              ? `「${cur}」单独同步完成！（共扫描 ${res.syncedItems || 0} 项已购商品，新增 ${res.newGamesAdded || 0} 款游戏）`
+              : `Synced "${cur}" (${res.syncedItems || 0} items, +${res.newGamesAdded || 0} new)!`,
+            'success',
+            4500
+          );
+        } catch (err) {
+          syncBtn.disabled = false;
+          syncBtn.textContent = prevText;
+          showToast(err.message, 'error', 5000);
+        } finally {
+          updateSyncTimestampLabel();
+        }
+        return;
+      }
+
+      const toggleSyncBtn = e.target.closest('[data-toggle-store-sync]');
+      if (toggleSyncBtn) {
+        const id = toggleSyncBtn.getAttribute('data-toggle-store-sync');
+        const manualSyncOnly = toggleSyncBtn.getAttribute('data-next-manual') === '1';
+        const cur = toggleSyncBtn.getAttribute('data-current-label') || '';
+        try {
+          const res = await invokeHost('setStoreAccountSyncMode', { id, manualSyncOnly });
+          if (Array.isArray(res.storeAccounts)) state.storeAccounts = res.storeAccounts;
+          renderStoreAuthUi();
+          showToast(
+            manualSyncOnly
+              ? (isZhUi() ? `「${cur}」已设为「仅手动同步」：日常同步将完全跳过，已缓存游戏保留。` : `"${cur}" set to Manual Sync Only.`)
+              : (isZhUi() ? `「${cur}」已恢复为自动同步模式。` : `"${cur}" switched back to Auto Sync.`),
+            'success',
+            3800
+          );
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        return;
+      }
+
       const renameBtn = e.target.closest('[data-rename-store-acc]');
       if (renameBtn) {
         const id = renameBtn.getAttribute('data-rename-store-acc');
