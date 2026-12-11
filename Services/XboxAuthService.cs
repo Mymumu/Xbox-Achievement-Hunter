@@ -69,22 +69,50 @@ public sealed class XboxAuthService
         }
     }
 
+    private static bool IsPrimaryStoreAccount(StoreAccountEntry a, string primaryXuid) =>
+        !string.IsNullOrWhiteSpace(primaryXuid) &&
+        string.Equals(a.Xuid, primaryXuid, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsEffectiveManualSyncOnly(StoreAccountEntry a, string primaryXuid) =>
+        a.ManualSyncOnly ?? true;
+
     public List<StoreAccountDto> GetStoreAccountDtos()
     {
         var primaryXuid = _session?.Xuid ?? "";
         lock (_storeAccountsLock)
         {
-            return _storeAccounts.Select(a => new StoreAccountDto
+            return _storeAccounts.Select(a =>
             {
-                Id = a.Id,
-                Label = a.Label,
-                Xuid = a.Xuid,
-                Gamertag = a.Gamertag,
-                IsPrimaryAccount = !string.IsNullOrWhiteSpace(primaryXuid) &&
-                                   string.Equals(a.Xuid, primaryXuid, StringComparison.OrdinalIgnoreCase),
-                LastSyncedUtc = a.LastSyncedUtc == DateTimeOffset.MinValue ? "" : a.LastSyncedUtc.ToString("O"),
-                LastOwnedCount = a.LastOwnedCount
+                bool isPrimary = IsPrimaryStoreAccount(a, primaryXuid);
+                return new StoreAccountDto
+                {
+                    Id = a.Id,
+                    Label = a.Label,
+                    Xuid = a.Xuid,
+                    Gamertag = a.Gamertag,
+                    IsPrimaryAccount = isPrimary,
+                    LastSyncedUtc = a.LastSyncedUtc == DateTimeOffset.MinValue ? "" : a.LastSyncedUtc.ToString("O"),
+                    LastOwnedCount = a.LastOwnedCount,
+                    ManualSyncOnly = IsEffectiveManualSyncOnly(a, primaryXuid)
+                };
             }).ToList();
+        }
+    }
+
+    public bool SetStoreAccountManualSyncOnly(string id, bool manualSyncOnly)
+    {
+        lock (_storeAccountsLock)
+        {
+            var entry = _storeAccounts.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (entry == null) return false;
+            entry.ManualSyncOnly = manualSyncOnly;
+            if (manualSyncOnly)
+            {
+                // Drop any in-memory marketplace token so this account stays completely dormant until manual sync
+                _marketplaceTokenCache.Remove(entry.Id);
+            }
+            SaveStoreAccountsUnlocked();
+            return true;
         }
     }
 
@@ -430,7 +458,9 @@ public sealed class XboxAuthService
                             Gamertag = minted.Gamertag,
                             Label = autoLabel,
                             RefreshToken = refresh,
-                            AddedUtc = DateTimeOffset.UtcNow
+                            AddedUtc = DateTimeOffset.UtcNow,
+                            // All bound Store accounts (Primary & Alt) default to Manual Sync Only so daily Fast Sync never hits Store tokens unnecessarily!
+                            ManualSyncOnly = true
                         };
                         _storeAccounts.Add(savedEntry);
                     }
@@ -448,7 +478,8 @@ public sealed class XboxAuthService
                     Gamertag = savedEntry.Gamertag,
                     IsPrimaryAccount = isPrimary,
                     LastSyncedUtc = savedEntry.LastSyncedUtc == DateTimeOffset.MinValue ? "" : savedEntry.LastSyncedUtc.ToString("O"),
-                    LastOwnedCount = savedEntry.LastOwnedCount
+                    LastOwnedCount = savedEntry.LastOwnedCount,
+                    ManualSyncOnly = IsEffectiveManualSyncOnly(savedEntry, primaryXuid)
                 };
             }
 
@@ -466,23 +497,39 @@ public sealed class XboxAuthService
     }
 
     public async Task<List<StoreMarketplaceToken>> GetAllStoreMarketplaceTokensAsync(
-        bool forceRefresh = false, CancellationToken ct = default)
+        bool forceRefresh = false,
+        bool includeManualOnly = false,
+        string? onlyAccountId = null,
+        CancellationToken ct = default)
     {
+        var primaryXuid = _session?.Xuid ?? "";
         List<StoreAccountEntry> snapshot;
+        bool hasAnyBoundAccounts;
         lock (_storeAccountsLock)
         {
-            snapshot = _storeAccounts.Select(a => new StoreAccountEntry
+            hasAnyBoundAccounts = _storeAccounts.Any(a => !string.IsNullOrWhiteSpace(a.RefreshToken));
+            IEnumerable<StoreAccountEntry> query = _storeAccounts;
+            if (!string.IsNullOrWhiteSpace(onlyAccountId))
+            {
+                query = query.Where(a => string.Equals(a.Id, onlyAccountId, StringComparison.OrdinalIgnoreCase));
+            }
+            else if (!includeManualOnly)
+            {
+                query = query.Where(a => !IsEffectiveManualSyncOnly(a, primaryXuid));
+            }
+
+            snapshot = query.Select(a => new StoreAccountEntry
             {
                 Id = a.Id,
                 Label = a.Label,
                 Xuid = a.Xuid,
                 Gamertag = a.Gamertag,
-                RefreshToken = a.RefreshToken
+                RefreshToken = a.RefreshToken,
+                ManualSyncOnly = a.ManualSyncOnly
             }).ToList();
         }
 
         var results = new List<StoreMarketplaceToken>();
-        var primaryXuid = _session?.Xuid ?? "";
 
         foreach (var acc in snapshot)
         {
@@ -587,7 +634,7 @@ public sealed class XboxAuthService
             }
         }
 
-        if (results.Count > 0)
+        if (results.Count > 0 || hasAnyBoundAccounts || !string.IsNullOrWhiteSpace(onlyAccountId))
             return results;
 
         // Fallback: Try minting http://mp.microsoft.com/ from primary XboxAppPC OAuth token if no dedicated Store accounts exist

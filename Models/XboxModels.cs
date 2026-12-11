@@ -339,6 +339,12 @@ public sealed class StoreAccountEntry
     public DateTimeOffset AddedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset LastSyncedUtc { get; set; } = DateTimeOffset.MinValue;
     public int LastOwnedCount { get; set; }
+    /// <summary>
+    /// When true, this store account is completely skipped during startup auto-sync and Fast Sync
+    /// (zero network requests / zero token refreshes for this account). Nullable so all existing
+    /// bound Store accounts seamlessly default to true upon upgrade.
+    /// </summary>
+    public bool? ManualSyncOnly { get; set; }
 }
 
 public sealed class StoreAccountDto
@@ -350,11 +356,12 @@ public sealed class StoreAccountDto
     public bool IsPrimaryAccount { get; set; }
     public string LastSyncedUtc { get; set; } = "";
     public int LastOwnedCount { get; set; }
+    public bool ManualSyncOnly { get; set; }
 }
 
 public sealed class AppBootstrapDto
 {
-    public string AppVersion { get; set; } = "1.10.3";
+    public string AppVersion { get; set; } = "1.11.1";
     public string Platform { get; set; } = "windows";
     public bool SupportsLocalGames { get; set; } = true;
     public bool IsLoggedIn { get; set; }

@@ -37,7 +37,7 @@ public sealed class AppController
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.10.3";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.11.1";
         }
     }
 
@@ -71,6 +71,8 @@ public sealed class AppController
             "loginManualToken" => await ManualTokenLoginAsync(GetStringArg(payload, "token")),
             "authorizeStoreCollections" => await AuthorizeStoreCollectionsAsync(GetStringArg(payload, "label")),
             "renameStoreAccount" => RenameStoreAccount(GetStringArg(payload, "id"), GetStringArg(payload, "label")),
+            "setStoreAccountSyncMode" => SetStoreAccountSyncMode(GetStringArg(payload, "id"), GetBoolArg(payload, "manualSyncOnly", true)),
+            "syncSingleStoreAccount" => await SyncSingleStoreAccountAsync(GetStringArg(payload, "id")),
             "removeStoreAccount" => RemoveStoreAccount(GetStringArg(payload, "id"), GetBoolArg(payload, "removeExclusiveUnplayed", true)),
             "cancelStoreAuth" => CancelStoreAuth(),
             "logout" => Logout(),
@@ -246,6 +248,7 @@ public sealed class AppController
         });
 
         Action? closeWindow = null;
+        StoreAccountDto addedAccount;
         try
         {
             // Open isolated InPrivate WebView2 window inside the app (never touches OS primary SSO or default browser!)
@@ -255,7 +258,7 @@ public sealed class AppController
                 customLabel,
                 () => { try { cts.Cancel(); } catch { } });
 
-            await _auth.CompleteStoreDeviceCodeAsync(code, customLabel, ct);
+            addedAccount = await _auth.CompleteStoreDeviceCodeAsync(code, customLabel, ct);
             closeWindow?.Invoke();
             closeWindow = null;
             _needsStoreAuthForOwned = false;
@@ -271,7 +274,9 @@ public sealed class AppController
             throw;
         }
 
-        return await SyncLibraryAsync(hydrateRecent: false);
+        // Sync ONLY the newly authorized account right now (respecting ManualSyncOnly on any other accounts!)
+        await SyncSingleStoreAccountAsync(addedAccount.Id);
+        return await BootstrapAsync();
     }
 
     private object CancelStoreAuth()
@@ -293,6 +298,72 @@ public sealed class AppController
             storeAccounts = _auth.GetStoreAccountDtos(),
             games = _cache.GetGameSummaries()
         };
+    }
+
+    private object SetStoreAccountSyncMode(string id, bool manualSyncOnly)
+    {
+        if (!_auth.SetStoreAccountManualSyncOnly(id, manualSyncOnly))
+            throw new InvalidOperationException("找不到该微软商店账号记录。");
+
+        return new
+        {
+            storeAccounts = _auth.GetStoreAccountDtos()
+        };
+    }
+
+    private async Task<object> SyncSingleStoreAccountAsync(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new InvalidOperationException("缺少商店账号 ID。");
+
+        await _syncGate.WaitAsync();
+        try
+        {
+            var session = await EnsureValidSessionAsync();
+            _cache.LoadForAccount(session.Xuid);
+
+            _emitEvent("syncProgress", new { stage = "owned", message = "正在单独同步指定微软商店账号库存..." });
+            var storeTokens = await _auth.GetAllStoreMarketplaceTokensAsync(
+                forceRefresh: true,
+                includeManualOnly: true,
+                onlyAccountId: id);
+
+            if (storeTokens.Count == 0)
+                throw new InvalidOperationException("无法获取该商店账号的授权令牌，请尝试重新添加授权。");
+
+            var knownIds = _cache.GetKnownStoreProductIds();
+            var batch = await _api.GetOwnedStoreGamesMultiAccountAsync(
+                storeTokens,
+                session.XAuthToken,
+                session.Xuid,
+                knownIds,
+                msg => _emitEvent("syncProgress", new { stage = "owned", message = msg }));
+
+            if (batch.AccountOwnedCounts.Count > 0)
+            {
+                _auth.UpdateStoreAccountSyncStats(batch.AccountOwnedCounts);
+            }
+
+            if (batch.TotalCollectionGameItems > 0)
+            {
+                var fallbackLabel = storeTokens.FirstOrDefault()?.Label;
+                _cache.MergeOwnedStoreGames(batch.Records, batch.ProcessedProductIds, batch.OwnershipByProductId, fallbackLabel);
+                _needsStoreAuthForOwned = false;
+            }
+
+            var summaries = _cache.GetGameSummaries();
+            return new
+            {
+                syncedItems = batch.TotalCollectionGameItems,
+                newGamesAdded = batch.Records.Count,
+                storeAccounts = _auth.GetStoreAccountDtos(),
+                games = summaries
+            };
+        }
+        finally
+        {
+            _syncGate.Release();
+        }
     }
 
     private object RemoveStoreAccount(string id, bool removeExclusiveUnplayed)
@@ -351,11 +422,11 @@ public sealed class AppController
         _cache.UpdateProfile(profile);
         var merge = _cache.MergeTitleHistory(titles);
 
-        // Sync owned Microsoft Store games across ALL bound Store accounts (primary + shared/alt accounts)!
+        // Sync owned Microsoft Store games across auto-sync Store accounts (skips ManualSyncOnly accounts!)
         try
         {
             _emitEvent("syncProgress", new { stage = "owned", message = "正在读取微软商店已拥有库存..." });
-            var storeTokens = await _auth.GetAllStoreMarketplaceTokensAsync(forceRefresh: false);
+            var storeTokens = await _auth.GetAllStoreMarketplaceTokensAsync(forceRefresh: false, includeManualOnly: false);
             if (storeTokens.Count > 0)
             {
                 var knownIds = _cache.GetKnownStoreProductIds();
@@ -383,7 +454,7 @@ public sealed class AppController
                     _needsStoreAuthForOwned = true;
                 }
             }
-            else
+            else if (!_auth.HasStoreCollectionsAuth)
             {
                 _needsStoreAuthForOwned = true;
             }
