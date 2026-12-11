@@ -191,10 +191,10 @@
         <div class="filter-pills" id="libraryFilterPills">
           <button class="pill active" data-filter="all"><span data-i18n="filter.all">全部游戏</span> <span class="pill-count" data-count="all">0</span></button>
           <button class="pill" data-filter="incomplete" data-i18n-title="filter.inProgressTitle" title="仅显示已解锁至少 1 个成就且尚未 100% 全成就的游戏"><span data-i18n="filter.inProgress">🎯 进行中</span> <span class="pill-count" data-count="incomplete">0</span></button>
-          <button class="pill" data-filter="completed"><span data-i18n="filter.completed">🏆 已全成就</span> <span class="pill-count" data-count="completed">0</span></button>
+          <button class="pill" data-filter="completed"><span data-i18n="filter.completed">✦ 已神话</span> <span class="pill-count" data-count="completed">0</span></button>
           <button class="pill" data-filter="unplayedOwned" data-i18n-title="filter.unplayedOwnedTitle"><span data-i18n="filter.unplayedOwned">🛍️ 已拥有未玩</span> <span class="pill-count" data-count="unplayedOwned">0</span></button>
           <button class="pill pill-alert" data-filter="newdlc"><span data-i18n="filter.newdlc">🚨 新增成就/DLC</span> <span class="pill-count" data-count="newdlc">0</span></button>
-          <button class="pill" data-filter="almost"><span data-i18n="filter.almost">🔥 差一点全成就 (≥75%)</span> <span class="pill-count" data-count="almost">0</span></button>
+          <button class="pill" data-filter="almost"><span data-i18n="filter.almost">🔥 差一点神话 (≥75%)</span> <span class="pill-count" data-count="almost">0</span></button>
           <button class="pill" data-filter="watchlist"><span data-i18n="filter.watchlist">⭐ 重点监控</span> <span class="pill-count" data-count="watchlist">0</span></button>
           <button class="pill" data-filter="installed"><span data-i18n="filter.installed">💿 本地已安装</span> <span class="pill-count" data-count="installed">0</span></button>
           <button class="pill" data-filter="ignored" data-i18n-title="filter.ignoredTitle" title="查看被你忽略/隐藏的游戏"><span data-i18n="filter.ignored">🚫 已忽略</span> <span class="pill-count" data-count="ignored">0</span></button>
@@ -389,14 +389,24 @@
           <button id="detailStoreBtn" class="btn btn-ghost hidden" data-i18n="detail.storeBtn">🛒 微软商店</button>
           <button id="detailWatchlistBtn" class="btn btn-ghost">☆ 重点监控</button>
           <button id="detailIgnoreBtn" class="btn btn-ghost">🚫 忽略</button>
-          <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾全成就</button>
-          <button id="detailRefreshBtn" class="btn btn-secondary" data-i18n="detail.refreshBtn">🔄 刷新该游戏成就</button>
+          <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾神话</button>
         </div>
       </div>
 
       <!-- Hero Banner -->
       <section class="detail-hero">
-        <img id="detailCover" class="detail-cover" src="" alt="" referrerpolicy="no-referrer" />
+        <div class="detail-cover-row">
+          <img id="detailCover" class="detail-cover" src="" alt="" referrerpolicy="no-referrer" />
+          <div class="detail-cover-aside">
+            <button id="detailRefreshBtn" class="detail-refresh-card" data-i18n-title="detail.refreshBtn" title="刷新该游戏成就">
+              <span class="detail-refresh-icon" aria-hidden="true">🔄</span>
+              <span class="detail-refresh-texts">
+                <strong data-i18n="detail.refreshBtnShort">刷新成就</strong>
+                <small data-i18n="detail.refreshBtnHint">同步最新进度</small>
+              </span>
+            </button>
+          </div>
+        </div>
         <div class="detail-hero-info">
           <div class="detail-title-row">
             <h1 id="detailTitlePrimary">--</h1>

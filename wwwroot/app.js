@@ -249,6 +249,14 @@
     return true;
   }
 
+  function formatStatusBadgeContent(st) {
+    if (st && st.cls === 'badge-complete') {
+      const label = (st.text || '').replace(/^[✦🏆✨]\s*/, '').trim() || (isZhUi() ? '神话' : 'Mythic');
+      return `${mythicIconSvg(12)}<span>${esc(label)}</span>`;
+    }
+    return esc(st?.text || '');
+  }
+
   function getGameStatusInfo(g) {
     if (g.isUnplayedOwned) {
       return { text: t('badge.unplayedOwned'), cls: 'badge-owned-unplayed', progressCls: '' };
@@ -1404,7 +1412,7 @@
               <span>${esc(formatRelativeTime(g.lastTimePlayedUtc))} · ${esc(achText)}${ptText ? ` · ⏱️ ${esc(ptText)}` : ''}</span>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">
-              <span class="status-badge ${st.cls}">${esc(st.text)}</span>
+              <span class="status-badge ${st.cls}">${formatStatusBadgeContent(st)}</span>
               <span style="font-size:11.5px;font-weight:700;color:var(--text-secondary)">${pct}%</span>
             </div>
             <div class="progress-track">
@@ -1610,7 +1618,7 @@
                 ${subTitle ? `<div class="game-en-sub" title="${esc(subTitle)}">${esc(subTitle)}</div>` : ''}
               </div>
               <div class="game-card-badges">
-                <span class="status-badge ${st.cls}">${esc(st.text)}</span>
+                <span class="status-badge ${st.cls}">${formatStatusBadgeContent(st)}</span>
                 ${lastViewedBadgeHtml}
                 ${g.isIgnored ? `<span class="status-badge badge-incomplete">${esc(t('badge.ignored'))}</span>` : ''}
                 ${localMatch ? `<span class="status-badge badge-installed">${esc(t('badge.installed'))}</span>` : ''}
@@ -1643,7 +1651,7 @@
           <strong>${esc(getPrimaryGameTitle(g))} ${lastViewedBadgeHtml}</strong>
           <span>${esc(subTitle || formatPlatforms(g.devices).join(' / '))}</span>
         </div>
-        <div><span class="status-badge ${st.cls}">${esc(st.text)}</span></div>
+        <div><span class="status-badge ${st.cls}">${formatStatusBadgeContent(st)}</span></div>
         <div style="font-size:12.5px;color:var(--text-secondary)">${esc(achStr)} ${esc(t('detail.achLabel'))}${ptShort ? `<div style="font-size:11px;color:var(--text-muted)">⏱️ ${esc(ptShort)}</div>` : ''}</div>
         <div>
           <div style="font-size:12px;margin-bottom:4px;"><strong>${g.currentGamerscore}</strong>/${g.totalGamerscore}G · ${pct}%</div>
@@ -2768,7 +2776,7 @@
 
     const badge = $('detailStatusBadge');
     badge.className = `status-badge ${st.cls}`;
-    badge.textContent = st.text;
+    badge.innerHTML = formatStatusBadgeContent(st);
 
     const playtimeStr = formatPlaytime(g.minutesPlayed, false);
     const playtimeTag = playtimeStr
@@ -3808,8 +3816,15 @@
         btn.getAttribute('data-remote-install-name') || 'Xbox',
         btn);
     });
-    $('detailRefreshBtn').addEventListener('click', () => {
-      if (state.activeGame) openGameDetail(state.activeGame.titleId, true);
+    $('detailRefreshBtn').addEventListener('click', async () => {
+      if (!state.activeGame) return;
+      const btn = $('detailRefreshBtn');
+      btn.classList.add('is-refreshing');
+      try {
+        await openGameDetail(state.activeGame.titleId, true);
+      } finally {
+        btn.classList.remove('is-refreshing');
+      }
     });
     $('detailWatchlistBtn').addEventListener('click', async () => {
       if (!state.activeGame) return;
