@@ -11,6 +11,28 @@ namespace XboxAchievementHunter.Services;
 /// </summary>
 internal sealed class ResilientHttpHandler : HttpMessageHandler
 {
+#if IOS
+    private readonly HttpMessageInvoker _iosInvoker;
+
+    public ResilientHttpHandler()
+    {
+        // Native Apple NSURLSession respects iOS system proxies, VPN/Shadowrocket/PAC,
+        // and Happy Eyeballs IPv4/IPv6 dual-stack far better than managed SocketsHttpHandler.
+        _iosInvoker = new HttpMessageInvoker(new NSUrlSessionHandler(), disposeHandler: true);
+    }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => _iosInvoker.SendAsync(request, cancellationToken);
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _iosInvoker.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+#else
     private static long _bypassDeadProxyUntilTicks;
 
     private readonly HttpMessageInvoker _proxyInvoker;
@@ -180,4 +202,5 @@ internal sealed class ResilientHttpHandler : HttpMessageHandler
         }
         base.Dispose(disposing);
     }
+#endif
 }

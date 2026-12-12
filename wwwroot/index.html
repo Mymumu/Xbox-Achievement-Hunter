@@ -395,32 +395,34 @@
 
         <!-- Hero Banner -->
         <section class="detail-hero">
-          <div class="detail-cover-row">
+          <div class="detail-hero-top">
             <img id="detailCover" class="detail-cover" src="" alt="" referrerpolicy="no-referrer" />
-            <div class="detail-cover-aside">
-              <button id="detailRefreshBtn" class="detail-refresh-card" data-i18n-title="detail.refreshBtn" title="刷新该游戏成就">
-                <span class="detail-refresh-icon" aria-hidden="true">🔄</span>
-                <span class="detail-refresh-texts">
-                  <strong data-i18n="detail.refreshBtnShort">刷新成就</strong>
-                  <small data-i18n="detail.refreshBtnHint">同步最新进度</small>
-                </span>
-              </button>
+            <div class="detail-hero-head">
+              <div class="detail-title-row">
+                <h1 id="detailTitlePrimary">--</h1>
+              </div>
+              <p id="detailTitleSecondary" class="detail-subtitle"></p>
             </div>
           </div>
           <div class="detail-hero-info">
-            <div class="detail-title-row">
-              <h1 id="detailTitlePrimary">--</h1>
+            <div class="detail-action-pills">
               <button id="copyDetailTitleBtn" class="copy-title-btn" data-i18n-title="detail.copyTitleTooltip" title="复制游戏名称以便查询攻略">📋 <span data-i18n="detail.copyTitle">复制</span></button>
               <span id="detailStatusBadge" class="status-badge"></span>
               <button id="detailPinBtn" class="pin-header-btn" data-i18n-title="detail.pinTooltip" title="固定顶部游戏信息栏（滚动成就列表时始终可见，全局生效）" aria-pressed="false">
-                <svg class="pin-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="pin-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 17v5"/>
                   <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
                 </svg>
                 <span id="detailPinLabel" data-i18n="detail.pinBtn">固定</span>
               </button>
+              <button id="detailRefreshBtn" class="detail-refresh-pill" data-i18n-title="detail.refreshBtn" title="刷新该游戏成就">
+                <svg class="inline-refresh-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <polyline points="21 3 21 9 15 9"/>
+                </svg>
+                <span data-i18n="detail.refreshShort">刷新</span>
+              </button>
             </div>
-            <p id="detailTitleSecondary" class="detail-subtitle"></p>
             <div id="detailMetaTags" class="detail-tags"></div>
 
             <div class="detail-progress-block">
@@ -446,11 +448,16 @@
           <span id="detailCompactSub" class="detail-compact-sub">0%</span>
         </div>
         <div class="detail-compact-actions">
-          <button id="detailCompactRefreshBtn" class="detail-compact-btn" data-i18n-title="detail.refreshBtn" title="刷新该游戏成就">🔄</button>
           <button id="detailCompactUnpinBtn" class="detail-compact-btn is-pinned" data-i18n-title="detail.unpinTooltip" title="取消固定游戏信息栏">
-            <svg class="pin-svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="pin-svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 17v5"/>
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+            </svg>
+          </button>
+          <button id="detailCompactRefreshBtn" class="detail-compact-btn detail-compact-refresh" data-i18n-title="detail.refreshBtn" title="刷新该游戏成就">
+            <svg class="inline-refresh-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
             </svg>
           </button>
         </div>
@@ -462,11 +469,11 @@
           <div class="lang-control">
             <span class="lang-label" data-i18n="detail.langLabel">成就语言：</span>
             <div class="segmented-control" id="langSegment">
-              <button class="seg-btn active" data-lang="en" data-i18n="detail.langEn">English (默认)</button>
+              <button class="seg-btn active" data-lang="en" data-i18n="detail.langEn">English</button>
               <button class="seg-btn" data-lang="zh" data-i18n="detail.langZh">简体中文</button>
               <button class="seg-btn" data-lang="both" data-i18n="detail.langBoth">中英双语</button>
             </div>
-            <span id="autoTranslateBadge" class="auto-translate-pill hidden">⏳ 自动翻译中...</span>
+            <span id="autoTranslateSpinner" class="auto-translate-spinner hidden" role="status" aria-label="Translating"></span>
           </div>
 
           <label class="checkbox-pill">

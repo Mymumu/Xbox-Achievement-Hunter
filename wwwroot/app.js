@@ -91,6 +91,7 @@
     activeAchievements: [],
     achLang: 'en', // ALWAYS resets to 'en' when opening a game!
     achFilter: 'all', // all | locked | unlocked | secret | rare
+    achFilterUserTouched: false,
     achSort: 'lockedFirst',
     achSearch: '',
     showSecrets: true,
@@ -2827,7 +2828,8 @@
 
     if (!forceRefresh) {
       state.achLang = 'en'; // ALWAYS default to English on open!
-      state.achFilter = 'all';
+      state.achFilterUserTouched = false;
+      state.achFilter = game.isCompleted100 ? 'all' : 'locked';
       state.achSearch = '';
       state.revealedSecrets.clear();
       $('achSearchInput').value = '';
@@ -2854,6 +2856,11 @@
         if (idx >= 0) state.games[idx] = res.game;
       }
       state.activeAchievements = Array.isArray(res.achievements) ? res.achievements : [];
+      if (!forceRefresh && !state.achFilterUserTouched) {
+        const lockedCount = state.activeAchievements.filter((a) => !a.isUnlocked).length;
+        state.achFilter = (!state.activeGame.isCompleted100 && lockedCount > 0) ? 'locked' : 'all';
+        updateAchFilterPillsUi();
+      }
       renderDetailHero();
       updateAchCounts();
       renderAchievementsList();
@@ -3246,13 +3253,8 @@
     if (state.autoTranslatedTitles.has(targetTitleId)) return;
 
     state.isTranslating = true;
-    const badge = $('autoTranslateBadge');
-    if (badge) {
-      badge.textContent = isZhUi()
-        ? `⏳ 正在自动翻译中文（${missingItems.length} 条）...`
-        : `⏳ Auto-translating (${missingItems.length})...`;
-      badge.classList.remove('hidden');
-    }
+    const spinner = $('autoTranslateSpinner');
+    spinner?.classList.remove('hidden');
 
     try {
       const res = await invokeHost('translateGameAchievements', { titleId: targetTitleId });
@@ -3260,15 +3262,6 @@
       if (state.activeGame?.titleId === targetTitleId && Array.isArray(res.achievements)) {
         state.activeAchievements = res.achievements;
         renderAchievementsList();
-        if (res.translatedCount > 0) {
-          showToast(
-            isZhUi()
-              ? `✨ 已自动翻译并补全 ${res.translatedCount} 条成就并本地缓存！`
-              : `✨ Auto-translated ${res.translatedCount} achievements!`,
-            'success',
-            2800
-          );
-        }
       }
     } catch (err) {
       if (state.activeGame?.titleId === targetTitleId) {
@@ -3276,7 +3269,7 @@
       }
     } finally {
       state.isTranslating = false;
-      badge?.classList.add('hidden');
+      spinner?.classList.add('hidden');
     }
   }
 
@@ -4117,11 +4110,14 @@
     $('detailRefreshBtn').addEventListener('click', async () => {
       if (!state.activeGame) return;
       const btn = $('detailRefreshBtn');
+      const compactBtn = $('detailCompactRefreshBtn');
       btn.classList.add('is-refreshing');
+      compactBtn?.classList.add('is-refreshing');
       try {
         await openGameDetail(state.activeGame.titleId, true);
       } finally {
         btn.classList.remove('is-refreshing');
+        compactBtn?.classList.remove('is-refreshing');
       }
     });
     $('detailWatchlistBtn').addEventListener('click', async () => {
@@ -4196,6 +4192,7 @@
     $('achFilterPills').addEventListener('click', (e) => {
       const btn = e.target.closest('.pill');
       if (!btn) return;
+      state.achFilterUserTouched = true;
       state.achFilter = btn.getAttribute('data-ach-filter') || 'all';
       updateAchFilterPillsUi();
       renderAchievementsList();
