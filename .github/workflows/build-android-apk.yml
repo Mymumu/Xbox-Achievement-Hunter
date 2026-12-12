@@ -1,0 +1,93 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - 'android*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.100'
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install .NET Android workload & SDK dependencies
+        run: |
+          SDK10=$(dotnet --list-sdks | awk '/^10\.0\./{print $1}' | sort -V | head -n 1)
+          echo "Pinning global.json to .NET 10 SDK ($SDK10)"
+          printf '{"sdk":{"version":"%s","rollForward":"latestPatch"}}\n' "$SDK10" > global.json
+          dotnet --version
+          dotnet workload install android --skip-manifest-update
+          dotnet workload list
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          dotnet build XboxAchievementHunter.Android/XboxAchievementHunter.Android.csproj \
+            -t:InstallAndroidDependencies \
+            -f net10.0-android \
+            -p:AcceptAndroidSDKLicenses=True
+
+      - name: Generate signing keystore for installable APK
+        run: |
+          keytool -genkeypair -v \
+            -keystore /tmp/xah-release.keystore \
+            -storetype PKCS12 \
+            -alias xah \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass xah2026pass \
+            -keypass xah2026pass \
+            -dname "CN=XboxAchievementHunter, OU=Mobile, O=Mymumu, L=CN, S=CN, C=CN"
+
+      - name: Build signed Android arm64 APK
+        run: |
+          dotnet publish XboxAchievementHunter.Android/XboxAchievementHunter.Android.csproj \
+            -c Release \
+            -f net10.0-android \
+            -r android-arm64 \
+            -p:AndroidPackageFormat=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore=/tmp/xah-release.keystore \
+            -p:AndroidSigningKeyAlias=xah \
+            -p:AndroidSigningKeyPass=xah2026pass \
+            -p:AndroidSigningStorePass=xah2026pass \
+            -o out/android-apk
+
+      - name: Prepare final APK artifact
+        run: |
+          mkdir -p dist
+          ls -lh out/android-apk
+          APK_PATH=$(find out/android-apk -maxdepth 2 -name "*-Signed.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            APK_PATH=$(find out/android-apk -maxdepth 2 -name "*.apk" | head -n 1)
+          fi
+          if [ -z "$APK_PATH" ]; then
+            echo "ERROR: No .apk produced!"
+            exit 1
+          fi
+          cp "$APK_PATH" dist/XboxAchievementHunter-android.apk
+          ls -lh dist/XboxAchievementHunter-android.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XboxAchievementHunter-android-apk
+          path: dist/XboxAchievementHunter-android.apk
+          if-no-files-found: error
+          retention-days: 30

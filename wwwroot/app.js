@@ -35,7 +35,7 @@
   const state = {
     appVersion: '1.12.0',
     platform: window.__XAH_PLATFORM || 'windows',
-    supportsLocalGames: (window.__XAH_PLATFORM || 'windows') !== 'ios',
+    supportsLocalGames: (window.__XAH_PLATFORM || 'windows') === 'windows',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -463,6 +463,14 @@
     }
   }
 
+  window.__xahHandleHardwareBack = function () {
+    if (canSwipeBackNow()) {
+      performSwipeBackAction();
+      return true;
+    }
+    return false;
+  };
+
   function isInsideHorizontalScroller(target) {
     let el = target instanceof Element ? target : null;
     while (el && el !== document.body) {
@@ -610,7 +618,7 @@
 
   function openStoreUrlForProductId(sid) {
     if (!sid) return;
-    if (state.platform === 'ios') {
+    if (state.platform === 'ios' || state.platform === 'android') {
       invokeHost('openUrl', { url: `https://www.xbox.com/games/store/-/${encodeURIComponent(sid)}` });
     } else {
       invokeHost('openUrl', { url: `ms-windows-store://pdp/?ProductId=${encodeURIComponent(sid)}` });
@@ -619,9 +627,12 @@
 
   function applyPlatformCapabilities() {
     const isIos = state.platform === 'ios';
+    const isAndroid = state.platform === 'android';
+    const isMobile = isIos || isAndroid;
     const supportsLocal = !!state.supportsLocalGames;
 
-    document.body.classList.toggle('platform-ios', isIos);
+    document.body.classList.toggle('platform-ios', isMobile);
+    document.body.classList.toggle('platform-android', isAndroid);
     document.body.classList.toggle('no-local-games', !supportsLocal);
 
     const localNav = document.querySelector('#mainNavTabs .nav-tab[data-nav="local"]');
@@ -636,7 +647,7 @@
       if (state.libraryFilter === 'installed') state.libraryFilter = 'all';
     }
 
-    if (isIos) {
+    if (isMobile) {
       $('openLocalesDirBtn')?.classList.add('hidden');
       $('openCacheDirBtn')?.classList.add('hidden');
       $('quickFlipLangBtn')?.classList.add('hidden');
@@ -2153,7 +2164,7 @@
       ? (zh ? `距 ${nextMs} 神话还差 ${toNext} 款 · 进行中 ${stats.inProgressGames || 0} 款` : `${toNext} to ${nextMs} Mythics · ${stats.inProgressGames || 0} in progress`)
       : t('stats.kpiPerfectSub', { withAch: stats.gamesWithAchievements || 0, inProgress: stats.inProgressGames || 0 });
 
-    const cachedKpiCard = state.platform === 'ios' ? '' : `
+    const cachedKpiCard = (state.platform === 'ios' || state.platform === 'android') ? '' : `
       <div class="kpi-card">
         <div class="kpi-label">${esc(t('stats.kpiCached'))}</div>
         <div class="kpi-value">${stats.cachedDetailGamesCount || 0}</div>
