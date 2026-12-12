@@ -34,7 +34,7 @@
   let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.12.1',
+    appVersion: '1.12.2',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -765,6 +765,13 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '精简详情页顶部操作栏（移除多余的「标记曾神话」按钮）',
+          items: [
+            '移除游戏详情页顶部较少使用的「📌 标记曾神话」按钮，操作栏更简洁清爽（自动新增 DLC 成就追踪功能照常工作）。'
+          ]
+        },
+        {
+          ver: 'v1.12.1',
           title: '彻底修复大成就数游戏翻译不齐 / 漏翻描述问题',
           items: [
             '重写免费自动翻译批量引擎：改用 POST 表单提交（突破 GET 长度上限）+ 编号锚点 `[0]` 防换行错位 + 动态字符分批与 120ms 温和防限流间隔，并修复 Google 接口遇限流时无法触发备用节点与 MyMemory 兜底的缺陷。',
@@ -948,6 +955,13 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Cleaner Game Detail Action Bar',
+          items: [
+            'Removed the rarely used "Mark Previously Mythic" button from the detail top bar for a cleaner layout (automatic New DLC tracking continues working seamlessly).'
+          ]
+        },
+        {
+          ver: 'v1.12.1',
           title: 'Fix Incomplete Achievement Translations on Large Games & Auto-Backfill',
           items: [
             'Rebuilt the free batch translation engine using POST requests (no GET length limit), indexed `[0]` alignment markers, dynamic character-budget chunking, gentle anti-429 pacing, true multi-endpoint + MyMemory fallback, and a targeted gap-fill pass.',
@@ -2974,7 +2988,6 @@
     $('detailWatchlistBtn').textContent = g.watchlistPinned ? t('detail.watchedBtn') : t('detail.watchBtn');
     $('detailIgnoreBtn').classList.toggle('hidden', !inHistory);
     $('detailIgnoreBtn').textContent = g.isIgnored ? t('detail.unignoreBtn') : t('detail.ignoreBtn');
-    $('detailMark100Btn').classList.toggle('hidden', !inHistory || g.isCompleted100 || g.everCompleted100);
 
     const installedMatch = findInstalledMatchForGame(g);
     const launchBtn = $('detailLaunchBtn');
@@ -3986,17 +3999,6 @@
       if (!state.activeGame) return;
       try { await toggleGameIgnore(state.activeGame.titleId); }
       catch (err) { showToast(err.message, 'error'); }
-    });
-    $('detailMark100Btn').addEventListener('click', async () => {
-      if (!state.activeGame) return;
-      try {
-        const updated = await invokeHost('markPreviouslyCompleted', { titleId: state.activeGame.titleId });
-        state.activeGame = updated;
-        const idx = state.games.findIndex((g) => g.titleId === updated.titleId);
-        if (idx >= 0) state.games[idx] = updated;
-        renderDetailHero();
-        showToast(isZhUi() ? '已标记为曾神话，将纳入「新增成就/DLC」追踪！' : 'Marked as previously Mythic!', 'success');
-      } catch (err) { showToast(err.message, 'error'); }
     });
 
     // Language Segment (EN default; auto-translate missing Chinese on ZH / Bilingual)

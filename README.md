@@ -9,7 +9,7 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 
 一款专为 **Xbox / PC 成就党** 打造的轻量级开源 Windows 桌面成就追踪与多号游戏库管理工具（基于 .NET 9 WPF + WebView2，单文件绿色版仅约 2 MB，免安装双击即用）。
 
-👉 **[Download Latest Release / 下载最新版本 (v1.12.1)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
+👉 **[Download Latest Release / 下载最新版本 (v1.12.2)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
   <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
@@ -96,6 +96,7 @@ You can also test a custom `.json` pack without recompiling by dropping it into 
 
 Full detailed release notes are also available directly inside the app under **Settings → About & Changelog (`设置 → 关于与更新日志`)**:
 
+- **v1.12.2**: Removed the rarely used "Mark Previously Mythic" button from the game detail top bar for a cleaner layout.
 - **v1.12.1**: Fixed incomplete/missed achievement translations on games with many achievements — rebuilt the free batch translator with POST requests, `[0]` indexed alignment markers, dynamic chunking, anti-429 pacing, true multi-endpoint + MyMemory fallback, gap-fill retries, and automatic backfilling of previously half-translated cached descriptions.
 - **v1.12.0**: Game Detail overhaul — moved Refresh button next to the game title with spin animation, added a global sticky **Pin** button on the game header (remembered across all games), upgraded achievements to a responsive **2–3 column card grid** (with grid/list toggle), and added a universal globe icon next to Display Language in Settings.
 - **v1.11.2**: Streamlined achievement detail UI — auto-translates missing Chinese seamlessly when switching to Chinese / Bilingual (removed redundant quick-flip & manual translate buttons), and replaced the 4 bottom card buttons with compact inline **Copy** + **🔎** (Google guide search) pills right next to the completion percentage.
