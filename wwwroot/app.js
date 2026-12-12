@@ -34,7 +34,7 @@
   let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.12.2',
+    appVersion: '1.12.0',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -765,27 +765,13 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
-          title: '精简详情页顶部操作栏（移除多余的「标记曾神话」按钮）',
+          title: '详情页全面体验升级 · 全局固定顶栏（Pin）· 自适应多列成就网格 · 翻译引擎重写',
           items: [
-            '移除游戏详情页顶部较少使用的「📌 标记曾神话」按钮，操作栏更简洁清爽（自动新增 DLC 成就追踪功能照常工作）。'
-          ]
-        },
-        {
-          ver: 'v1.12.1',
-          title: '彻底修复大成就数游戏翻译不齐 / 漏翻描述问题',
-          items: [
-            '重写免费自动翻译批量引擎：改用 POST 表单提交（突破 GET 长度上限）+ 编号锚点 `[0]` 防换行错位 + 动态字符分批与 120ms 温和防限流间隔，并修复 Google 接口遇限流时无法触发备用节点与 MyMemory 兜底的缺陷。',
-            '新增「漏项精准补翻」与「半残缓存自动修复」机制：不再错误地将仅翻出标题、漏翻描述的成就标记为完成；打开之前已经漏翻描述的旧游戏并切到中文/双语时，会自动识别并补齐缺失的中文描述。'
-          ]
-        },
-        {
-          ver: 'v1.12.0',
-          title: '详情页全面体验升级 · 全局固定顶栏（Pin）· 自适应多列成就网格',
-          items: [
-            '移动「🔄 刷新」按钮至游戏标题右侧（仿移动端紧凑位置），顶部操作栏更清爽，刷新时图标自动旋转反馈。',
-            '游戏详情卡片右上角新增「📌 固定（Pin）」按钮：开启后滚动浏览长成就列表时顶部导航与游戏名/进度栏始终固定在上方，且全局跨游戏持久化记忆（取消固定亦全局生效）。',
-            '成就列表升级为自适应多列网格（标准窗口 2 列、宽屏 3 列、窄屏/竖屏自动 1 列，卡片底栏严格对齐，告别大面积留白），同时支持一键切换多列/单列布局。',
-            '设置页「界面显示语言」前新增直观的 🌐 地球语言图标，方便任意语种用户一眼定位语言设置。'
+            '移动「🔄 刷新」按钮至游戏标题右侧（仿移动端紧凑位置，带旋转反馈），并移除顶部较少使用的「标记曾神话」按钮，操作栏更清爽。',
+            '游戏详情卡片右上角新增「📌 固定（Pin）」按钮：开启后滚动浏览成就列表时顶部导航与游戏头卡始终固定，全局跨游戏持久化记忆。',
+            '成就列表升级为自适应多列网格（标准窗口 2 列、宽屏 3 列、窄屏/竖屏自动 1 列，卡片底栏严格对齐），支持一键切换多列/单列布局。',
+            '重写免费自动翻译批量引擎：改用 POST 提交 + 编号锚点 `[0]` 防错位 + 动态分批防限流 + 多节点/MyMemory 兜底与漏项补翻，彻底修复大成就数游戏漏翻描述问题并自动补全旧缓存。',
+            '设置页「界面显示语言」前新增通用 🌐 地球语言图标，方便任意语种用户一眼定位。'
           ]
         },
         {
@@ -955,27 +941,13 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
-          title: 'Cleaner Game Detail Action Bar',
+          title: 'Detail Page Overhaul · Global Sticky Pin · Responsive Multi-Column Grid · Translator Rewrite',
           items: [
-            'Removed the rarely used "Mark Previously Mythic" button from the detail top bar for a cleaner layout (automatic New DLC tracking continues working seamlessly).'
-          ]
-        },
-        {
-          ver: 'v1.12.1',
-          title: 'Fix Incomplete Achievement Translations on Large Games & Auto-Backfill',
-          items: [
-            'Rebuilt the free batch translation engine using POST requests (no GET length limit), indexed `[0]` alignment markers, dynamic character-budget chunking, gentle anti-429 pacing, true multi-endpoint + MyMemory fallback, and a targeted gap-fill pass.',
-            'Automatically detects and backfills previously half-translated cached achievements (e.g. translated title with missing English description) when switching to Chinese or Bilingual.'
-          ]
-        },
-        {
-          ver: 'v1.12.0',
-          title: 'Detail Page Overhaul · Global Sticky Pin Header · Responsive Multi-Column Achievements',
-          items: [
-            'Moved the Refresh button right beside the game title with a subtle spin animation while refreshing.',
-            'Added a global "Pin" button at the top-right of the game hero card: locks the game header & progress bar to the top while scrolling achievements, remembered across all games.',
-            'Upgraded the achievements list to a responsive 2–3 column card grid (auto-collapses to 1 column on narrow/portrait monitors) with an optional grid/list toggle.',
-            'Added a universal globe language badge next to Display Language in Settings for instant recognition in any locale.'
+            'Moved Refresh right beside the game title with spin animation and removed the rarely used "Mark Previously Mythic" button for a cleaner action bar.',
+            'Added a global sticky "Pin" button at the top-right of the game hero card (remembered across all games).',
+            'Upgraded achievements to a responsive 2–3 column card grid (auto-collapses to 1 column on narrow screens) with a grid/list toggle.',
+            'Rebuilt the free batch translation engine (POST requests, `[0]` alignment markers, dynamic chunking, anti-429 pacing, multi-endpoint + MyMemory fallback, gap-fill retries & auto-backfill of partial cached descriptions).',
+            'Added a universal globe badge next to Display Language in Settings.'
           ]
         },
         {

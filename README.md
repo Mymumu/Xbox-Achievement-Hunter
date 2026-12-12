@@ -9,7 +9,7 @@ A fast, lightweight, open-source Windows desktop app crafted specifically for **
 
 一款专为 **Xbox / PC 成就党** 打造的轻量级开源 Windows 桌面成就追踪与多号游戏库管理工具（基于 .NET 9 WPF + WebView2，单文件绿色版仅约 2 MB，免安装双击即用）。
 
-👉 **[Download Latest Release / 下载最新版本 (v1.12.2)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
+👉 **[Download Latest Release / 下载最新版本 (v1.12.0)](https://github.com/Mymumu/Xbox-Achievement-Hunter/releases/latest)**
 
 <p align="center">
   <img src="docs/poster.jpg" alt="Xbox Achievement Hunter Overview" width="480" />
@@ -96,9 +96,7 @@ You can also test a custom `.json` pack without recompiling by dropping it into 
 
 Full detailed release notes are also available directly inside the app under **Settings → About & Changelog (`设置 → 关于与更新日志`)**:
 
-- **v1.12.2**: Removed the rarely used "Mark Previously Mythic" button from the game detail top bar for a cleaner layout.
-- **v1.12.1**: Fixed incomplete/missed achievement translations on games with many achievements — rebuilt the free batch translator with POST requests, `[0]` indexed alignment markers, dynamic chunking, anti-429 pacing, true multi-endpoint + MyMemory fallback, gap-fill retries, and automatic backfilling of previously half-translated cached descriptions.
-- **v1.12.0**: Game Detail overhaul — moved Refresh button next to the game title with spin animation, added a global sticky **Pin** button on the game header (remembered across all games), upgraded achievements to a responsive **2–3 column card grid** (with grid/list toggle), and added a universal globe icon next to Display Language in Settings.
+- **v1.12.0**: Game Detail overhaul & translator rewrite — moved Refresh button next to the game title, removed unused "Mark Previously Mythic" button, added a global sticky **Pin** header (remembered across all games), upgraded achievements to a responsive **2–3 column card grid** (with grid/list toggle), added a universal globe icon next to Display Language in Settings, and rebuilt the free batch translator (POST + `[0]` alignment markers + anti-429 pacing + gap-fill retries + auto-backfill of partial cached descriptions).
 - **v1.11.2**: Streamlined achievement detail UI — auto-translates missing Chinese seamlessly when switching to Chinese / Bilingual (removed redundant quick-flip & manual translate buttons), and replaced the 4 bottom card buttons with compact inline **Copy** + **🔎** (Google guide search) pills right next to the completion percentage.
 - **v1.11.1**: Added per-account **🔒 Manual Sync Only** protection for all Microsoft Store accounts (both Primary & shared/regional alts default to Manual Only — completely skipped during startup & Fast Sync with zero Store token refreshes while keeping cached games) plus a per-account **🔄 Sync** button in Settings.
 - **v1.11.0**: Added **📥 Download to Xbox Console / PC** (Xbox iOS app style) across all libraries & context menu — resolves Store Product IDs, lists linked Xbox consoles with power state & storage free space to push remote installs via `xccs.xboxlive.com`, and opens Xbox PC App / Microsoft Store locally; plus full **✦ Xbox Mythic (`神话成就`)** visual & copy upgrade across all views.
