@@ -361,7 +361,7 @@ public sealed class StoreAccountDto
 
 public sealed class AppBootstrapDto
 {
-    public string AppVersion { get; set; } = "1.11.1";
+    public string AppVersion { get; set; } = "1.12.0";
     public string Platform { get; set; } = "windows";
     public bool SupportsLocalGames { get; set; } = true;
     public bool IsLoggedIn { get; set; }
@@ -382,6 +382,7 @@ public sealed class XboxConsoleStorageDto
     public string StorageDeviceId { get; set; } = "";
     public string StorageDeviceName { get; set; } = "";
     public bool IsDefault { get; set; }
+    public bool IsGen9Compatible { get; set; }
     public long TotalSpaceBytes { get; set; }
     public long FreeSpaceBytes { get; set; }
 }

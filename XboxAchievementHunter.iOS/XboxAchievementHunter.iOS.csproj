@@ -11,9 +11,9 @@
     <RootNamespace>XboxAchievementHunter</RootNamespace>
     <ApplicationTitle>Xbox 成就猎人</ApplicationTitle>
     <ApplicationId>com.mymumu.xboxachievementhunter</ApplicationId>
-    <ApplicationDisplayVersion>1.11.1</ApplicationDisplayVersion>
-    <ApplicationVersion>11101</ApplicationVersion>
-    <Version>1.11.1</Version>
+    <ApplicationDisplayVersion>1.12.0</ApplicationDisplayVersion>
+    <ApplicationVersion>11200</ApplicationVersion>
+    <Version>1.12.0</Version>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <MtouchLink>SdkOnly</MtouchLink>
   </PropertyGroup>

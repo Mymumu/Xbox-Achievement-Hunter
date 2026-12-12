@@ -37,7 +37,7 @@ public sealed class AppController
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.11.1";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.12.0";
         }
     }
 
@@ -106,7 +106,8 @@ public sealed class AppController
                 GetStringArg(payload, "consoleId"),
                 GetStringArg(payload, "consoleName"),
                 GetStringArg(payload, "productId"),
-                GetStringArg(payload, "titleId")),
+                GetStringArg(payload, "titleId"),
+                GetStringArg(payload, "storageDeviceId")),
             "scanLocalGames" => _platform.SupportsLocalGames
                 ? await Task.Run(() => _localGames.ScanInstalledGames())
                 : new List<LocalInstalledGameDto>(),
@@ -968,7 +969,8 @@ public sealed class AppController
         string consoleId,
         string consoleName,
         string productId,
-        string titleId)
+        string titleId,
+        string storageDeviceId = "")
     {
         string effectiveProductId = (productId ?? "").Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(effectiveProductId) && !string.IsNullOrWhiteSpace(titleId))
@@ -986,8 +988,9 @@ public sealed class AppController
         if (string.IsNullOrWhiteSpace(effectiveProductId))
             throw new InvalidOperationException("未能解析到该游戏的微软商店 Product ID，建议通过下方「Xbox 网页商店」手动选择设备安装。");
 
+        string? effectiveStorageId = string.IsNullOrWhiteSpace(storageDeviceId) ? null : storageDeviceId.Trim();
         return await ExecuteWithAuthRetryAsync(s =>
-            _api.SendRemoteInstallToConsoleAsync(s.XAuthToken, consoleId, consoleName, effectiveProductId));
+            _api.SendRemoteInstallToConsoleAsync(s.XAuthToken, consoleId, consoleName, effectiveProductId, effectiveStorageId));
     }
 
     private object LaunchLocalGame(string aumid, string fallbackExe)

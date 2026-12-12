@@ -33,7 +33,7 @@
   let libraryObserver = null;
 
   const state = {
-    appVersion: '1.11.1',
+    appVersion: '1.12.0',
     platform: window.__XAH_PLATFORM || 'windows',
     supportsLocalGames: (window.__XAH_PLATFORM || 'windows') !== 'ios',
     settingsTab: 'general',
@@ -97,6 +97,9 @@
     revealedSecrets: new Set(),
     isLoadingAch: false,
     isTranslating: false,
+    detailHeaderPinned: localStorage.getItem('xah_detail_header_pinned') === '1',
+    achLayout: localStorage.getItem('xah_ach_layout') === 'list' ? 'list' : 'grid',
+    autoTranslatedTitles: new Set(),
 
     // Remote Install to Console modal state
     remoteInstallGame: null,
@@ -708,6 +711,11 @@
     $('localGamesView').classList.add('hidden');
     $('statsView').classList.add('hidden');
     $('detailView').classList.add('hidden');
+    const compactBar = $('detailCompactStickyBar');
+    if (compactBar) {
+      compactBar.classList.add('hidden');
+      compactBar.setAttribute('aria-hidden', 'true');
+    }
   }
 
   function showLoginView() {
@@ -775,10 +783,64 @@
     document.body.scrollTop = top;
   }
 
+  function syncTopbarHeightVar() {
+    const tb = document.querySelector('.topbar');
+    if (tb) {
+      document.documentElement.style.setProperty('--topbar-height', `${Math.round(tb.getBoundingClientRect().height)}px`);
+    }
+  }
+
+  function updateDetailCompactStickyVisibility() {
+    const bar = $('detailCompactStickyBar');
+    if (!bar) return;
+    const detailHidden = $('detailView')?.classList.contains('hidden');
+    const isNarrow = window.innerWidth <= 760;
+    if (!state.detailHeaderPinned || !state.activeGame || detailHidden || !isNarrow) {
+      bar.classList.add('hidden');
+      bar.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    const headerEl = $('detailHeaderSticky');
+    const tb = document.querySelector('.topbar');
+    const topbarH = tb ? tb.getBoundingClientRect().height : 64;
+    const headerBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 9999;
+    const shouldShow = headerBottom <= (topbarH + 4);
+    bar.classList.toggle('hidden', !shouldShow);
+    bar.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
+  }
+
+  function applyDetailPinUi() {
+    const pinned = !!state.detailHeaderPinned;
+    const sticky = $('detailHeaderSticky');
+    const btn = $('detailPinBtn');
+    const label = $('detailPinLabel');
+    if (sticky) sticky.classList.toggle('is-pinned', pinned);
+    if (btn) {
+      btn.classList.toggle('is-pinned', pinned);
+      btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    }
+    if (label) {
+      label.textContent = pinned ? t('detail.pinnedBtn') : t('detail.pinBtn');
+    }
+    if (pinned) syncTopbarHeightVar();
+    updateDetailCompactStickyVisibility();
+  }
+
+  function applyAchLayoutUi() {
+    const isList = state.achLayout === 'list';
+    $('achList')?.classList.toggle('is-single-col', isList);
+    $('achLayoutGridBtn')?.classList.toggle('active', !isList);
+    $('achLayoutListBtn')?.classList.toggle('active', isList);
+  }
+
   function showDetailView() {
     hideAllViews();
     $('detailView').classList.remove('hidden');
+    syncTopbarHeightVar();
+    applyDetailPinUi();
+    applyAchLayoutUi();
     setPageScrollTop(0);
+    updateDetailCompactStickyVisibility();
   }
 
   async function syncLibrary({ quiet = false } = {}) {
@@ -937,6 +999,16 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '翻译引擎全面重写 · 全局固定游戏信息栏 · 主机磁盘选择 · 横屏多列成就网格',
+          items: [
+            '重写内置免费自动翻译引擎（POST 请求 + 去重 + 动态字符分块 + [0] 索引锚点 + 120ms 防 429 限流 + 多节点/MyMemory 兜底 + 漏翻逐条补漏），并自动检测补全旧缓存中残缺未译的中文条目。',
+            '游戏详情页新增全局「固定」按钮：手机竖屏固定后下滑自动切为紧凑单行顶栏（仅约 46px，含快捷刷新与一键取消固定），横屏/iPad 宽屏完整吸顶，所有游戏全局同步生效；移除无用的「标记曾神话」按钮。',
+            '远程「📲 下载到主机」新增主机目标存储盘选择（支持多硬盘/扩展卡展示剩余空间、默认盘与 XSX|S 优化标识）。',
+            '成就列表升级智能响应式排版：手机竖屏默认清爽单列，横屏/iPad/多屏等宽屏自动切换 2~3 列多列网格并支持自由切换；设置页「界面显示语言」新增通用地球图标。'
+          ]
+        },
+        {
+          ver: 'v1.11.1',
           title: '商店库存账号（大号 / 副号）「🔒 仅手动同步」保护与单账号按需同步',
           items: [
             '所有已绑定的微软商店账号（含大号主号与共享/跨区副号）均默认启用「🔒 仅手动同步」模式（可随时在设置中一键切换「⏸ 仅手动 / ⚡ 恢复自动」）：开启后，日常打开软件或点击右上角「⚡ 快速同步」仅刷新主号成就与时长，完全跳过商店账号令牌刷新与库存请求（防跨区 IP 问题），已同步到本地的已购游戏完整保留。',
@@ -1093,6 +1165,16 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Translator Engine Rewrite · Global Sticky Pin · Console Drive Picker · Responsive Wide-Screen Grid',
+          items: [
+            'Rebuilt the built-in free translation engine (POST requests, deduplication, dynamic chunking, [0] index anchors, 120ms anti-429 pacing, multi-endpoint + MyMemory gap-fill retries) with automatic backfill for partially translated cached entries.',
+            'Added global Pin toggle in Game Details: shows a sleek single-row compact sticky bar (~46px with quick refresh & unpin) on narrow mobile screens when scrolled, or full sticky header on wide/iPad screens; removed unused Mark Previously Mythic button.',
+            'Added target console storage drive picker (free/total space, default & XSX|S badges) to Remote Install to Console.',
+            'Achievements list stays single-column on portrait phones and automatically switches to a 2–3 column responsive grid with grid/list toggle on landscape/iPad/wide screens; added universal globe icon in Language settings.'
+          ]
+        },
+        {
+          ver: 'v1.11.1',
           title: 'Per-Account "🔒 Manual Sync Only" Protection & Single-Account Sync (Primary & Alts)',
           items: [
             'All bound Microsoft Store accounts (both Primary and shared/alt accounts) now default to "🔒 Manual Sync Only" (toggleable per account in Settings): skipped during startup auto-sync and Fast Sync with zero Store token refreshes (preventing cross-region IP issues) while keeping all cached owned games intact.',
@@ -2728,7 +2810,9 @@
     }
     if (!game) return;
 
-    if (!forceRefresh) {
+    if (forceRefresh) {
+      state.autoTranslatedTitles.delete(titleId);
+    } else {
       state.returnTab = state.activeTab;
       state.savedScrollY[state.activeTab] = getPageScrollTop();
       if (state.activeTab === 'stats') {
@@ -2853,7 +2937,19 @@
     $('detailWatchlistBtn').textContent = g.watchlistPinned ? t('detail.watchedBtn') : t('detail.watchBtn');
     $('detailIgnoreBtn').classList.toggle('hidden', !inHistory);
     $('detailIgnoreBtn').textContent = g.isIgnored ? t('detail.unignoreBtn') : t('detail.ignoreBtn');
-    $('detailMark100Btn').classList.toggle('hidden', !inHistory || g.isCompleted100 || g.everCompleted100);
+
+    // Sync compact mobile sticky mini-bar
+    const compactCover = $('detailCompactCover');
+    const compactTitle = $('detailCompactTitle');
+    const compactSub = $('detailCompactSub');
+    if (compactCover) compactCover.src = g.displayImage || 'app-icon.png';
+    if (compactTitle) compactTitle.textContent = $('detailTitlePrimary').textContent || '--';
+    if (compactSub) {
+      compactSub.textContent = totalAch > 0
+        ? `${unlockedAch} / ${totalAch} · ${g.currentGamerscore}/${g.totalGamerscore}G (${pct}%)`
+        : `${pct}%`;
+    }
+    updateDetailCompactStickyVisibility();
 
     const installedMatch = state.supportsLocalGames ? findInstalledMatchForGame(g) : null;
     const launchBtn = $('detailLaunchBtn');
@@ -3003,13 +3099,39 @@
     listEl.innerHTML = consoles.map((c) => {
       const pwr = formatConsolePowerPill(c.powerState);
       const modelLabel = formatConsoleTypeLabel(c.consoleType);
-      const defaultDrive = (c.storageDevices || []).find((d) => d.isDefault) || (c.storageDevices || [])[0];
-      const storageHtml = defaultDrive && defaultDrive.totalSpaceBytes > 0
-        ? `<div class="console-storage">💾 ${esc(defaultDrive.storageDeviceName || 'Internal')} · ${esc(t('remoteInstall.freeSpace', {
+      const storages = Array.isArray(c.storageDevices) ? c.storageDevices : [];
+      let storageHtml = '';
+      if (storages.length > 1) {
+        const opts = storages.map((d) => {
+          const name = d.storageDeviceName || 'Internal';
+          const space = d.totalSpaceBytes > 0
+            ? ` (${t('remoteInstall.freeSpace', { free: formatBytesShort(d.freeSpaceBytes), total: formatBytesShort(d.totalSpaceBytes) })})`
+            : '';
+          const tags = [
+            d.isDefault ? t('remoteInstall.defaultDrive') : '',
+            d.isGen9Compatible ? t('remoteInstall.gen9Tag') : ''
+          ].filter(Boolean).join(' · ');
+          const suffix = tags ? ` [${tags}]` : '';
+          return `<option value="${esc(d.storageDeviceId || '')}" ${d.isDefault ? 'selected' : ''}>💾 ${esc(name)}${esc(space)}${esc(suffix)}</option>`;
+        }).join('');
+        storageHtml = `
+          <div class="console-storage-row">
+            <span class="console-storage-label">${esc(t('remoteInstall.storageLabel'))}</span>
+            <select class="select-input console-storage-select" data-console-storage="${esc(c.id)}">${opts}</select>
+          </div>
+        `;
+      } else {
+        const defaultDrive = storages.find((d) => d.isDefault) || storages[0];
+        if (defaultDrive && defaultDrive.totalSpaceBytes > 0) {
+          const gen9Badge = defaultDrive.isGen9Compatible
+            ? `<span class="console-gen9-tag">${esc(t('remoteInstall.gen9Tag'))}</span>`
+            : '';
+          storageHtml = `<div class="console-storage">💾 ${esc(defaultDrive.storageDeviceName || 'Internal')} · ${esc(t('remoteInstall.freeSpace', {
             free: formatBytesShort(defaultDrive.freeSpaceBytes),
             total: formatBytesShort(defaultDrive.totalSpaceBytes)
-          }))}</div>`
-        : '';
+          }))}${gen9Badge}</div>`;
+        }
+      }
       const disabledWarn = !c.remoteManagementEnabled
         ? `<div class="console-warn">${esc(t('remoteInstall.remoteDisabled'))}</div>`
         : '';
@@ -3056,12 +3178,15 @@
     const origText = btnEl.textContent;
     btnEl.disabled = true;
     btnEl.textContent = t('remoteInstall.installing');
+    const storageSelect = $('remoteInstallConsolesList')?.querySelector(`[data-console-storage="${CSS.escape(consoleId)}"]`);
+    const storageDeviceId = storageSelect ? storageSelect.value : '';
     try {
       const res = await invokeHost('remoteInstallToConsole', {
         consoleId,
         consoleName,
         productId: data.storeProductId || '',
-        titleId: game.titleId || ''
+        titleId: game.titleId || '',
+        storageDeviceId
       });
       if (res && res.ok) {
         showToast(t('remoteInstall.sentOk', { name: consoleName }), 'success', 5000);
@@ -3085,39 +3210,70 @@
     if (state.activeGame) renderDetailHero();
   }
 
+  function hasAsciiLetters(s) {
+    if (!s) return false;
+    const m = String(s).match(/[A-Za-z]/g);
+    return !!(m && m.length >= 2);
+  }
+
+  function isUntranslatedText(en, zh) {
+    const cleanEn = String(en || '').replace(/\s+/g, ' ').trim();
+    if (!cleanEn || !hasAsciiLetters(cleanEn)) return false;
+    const cleanZh = String(zh || '').replace(/\s+/g, ' ').trim();
+    if (!cleanZh) return true;
+    return cleanEn.toLowerCase() === cleanZh.toLowerCase();
+  }
+
+  function achievementNeedsZhTranslation(a) {
+    if (!a || a.hasOfficialZh) return false;
+    if (!a.isMachineTranslatedZh) return true;
+    const enDesc = a.descriptionEn || a.lockedDescriptionEn || '';
+    const zhDesc = a.descriptionZh || a.lockedDescriptionZh || '';
+    if (isUntranslatedText(enDesc, zhDesc)) return true;
+    if (a.lockedDescriptionEn && isUntranslatedText(a.lockedDescriptionEn, a.lockedDescriptionZh)) return true;
+    if (!a.nameZh && hasAsciiLetters(a.nameEn)) return true;
+    return false;
+  }
+
   async function maybeAutoTranslateMissingChinese() {
     if (!state.activeGame || state.isTranslating) return;
     if (state.achLang !== 'zh' && state.achLang !== 'both') return;
     if (!state.activeAchievements.length) return;
 
-    const missingZh = state.activeAchievements.some((a) => !a.hasOfficialZh && !a.isMachineTranslatedZh);
-    if (!missingZh) return;
-
     const targetTitleId = state.activeGame.titleId;
+    const missingItems = state.activeAchievements.filter(achievementNeedsZhTranslation);
+    if (missingItems.length === 0) return;
+    if (state.autoTranslatedTitles.has(targetTitleId)) return;
+
     state.isTranslating = true;
     const badge = $('autoTranslateBadge');
     if (badge) {
-      badge.textContent = isZhUi() ? '⏳ 正在自动翻译中文...' : '⏳ Auto-translating...';
+      badge.textContent = isZhUi()
+        ? `⏳ 正在自动翻译中文（${missingItems.length} 条）...`
+        : `⏳ Auto-translating (${missingItems.length})...`;
       badge.classList.remove('hidden');
     }
 
     try {
       const res = await invokeHost('translateGameAchievements', { titleId: targetTitleId });
+      state.autoTranslatedTitles.add(targetTitleId);
       if (state.activeGame?.titleId === targetTitleId && Array.isArray(res.achievements)) {
         state.activeAchievements = res.achievements;
         renderAchievementsList();
         if (res.translatedCount > 0) {
           showToast(
             isZhUi()
-              ? `已自动翻译 ${res.translatedCount} 条缺失中文成就并本地缓存！`
-              : `Auto-translated ${res.translatedCount} achievements!`,
+              ? `✨ 已自动翻译并补全 ${res.translatedCount} 条成就并本地缓存！`
+              : `✨ Auto-translated ${res.translatedCount} achievements!`,
             'success',
             2800
           );
         }
       }
     } catch (err) {
-      showToast(err.message, 'error', 4500);
+      if (state.activeGame?.titleId === targetTitleId) {
+        showToast(err.message, 'error', 4500);
+      }
     } finally {
       state.isTranslating = false;
       badge?.classList.add('hidden');
@@ -3375,6 +3531,7 @@
       if (state.activeGame) {
         updateLangButtonsUi();
         renderDetailHero();
+        applyDetailPinUi();
         renderAchievementsList();
       }
       if (state.translatorConfig) applyTranslatorConfigToForm(state.translatorConfig);
@@ -3977,17 +4134,53 @@
       try { await toggleGameIgnore(state.activeGame.titleId); }
       catch (err) { showToast(err.message, 'error'); }
     });
-    $('detailMark100Btn').addEventListener('click', async () => {
-      if (!state.activeGame) return;
-      try {
-        const updated = await invokeHost('markPreviouslyCompleted', { titleId: state.activeGame.titleId });
-        state.activeGame = updated;
-        const idx = state.games.findIndex((g) => g.titleId === updated.titleId);
-        if (idx >= 0) state.games[idx] = updated;
-        renderDetailHero();
-        showToast(isZhUi() ? '已标记为曾全成就，将纳入「新增成就/DLC」追踪！' : 'Marked as previously 100%!', 'success');
-      } catch (err) { showToast(err.message, 'error'); }
+    $('detailPinBtn')?.addEventListener('click', () => {
+      state.detailHeaderPinned = !state.detailHeaderPinned;
+      try { localStorage.setItem('xah_detail_header_pinned', state.detailHeaderPinned ? '1' : '0'); } catch {}
+      applyDetailPinUi();
+      showToast(
+        state.detailHeaderPinned
+          ? (isZhUi() ? '📌 已固定游戏信息栏（所有游戏全局生效）' : '📌 Header pinned globally for all games')
+          : (isZhUi() ? '已取消固定游戏信息栏（所有游戏已取消）' : 'Header unpinned for all games'),
+        'info',
+        2200
+      );
     });
+    $('detailCompactUnpinBtn')?.addEventListener('click', () => {
+      state.detailHeaderPinned = false;
+      try { localStorage.setItem('xah_detail_header_pinned', '0'); } catch {}
+      applyDetailPinUi();
+      showToast(
+        isZhUi() ? '已取消固定游戏信息栏（所有游戏已取消）' : 'Header unpinned for all games',
+        'info',
+        2000
+      );
+    });
+    $('detailCompactRefreshBtn')?.addEventListener('click', () => {
+      $('detailRefreshBtn')?.click();
+    });
+    $('achLayoutSwitch')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ach-layout]');
+      if (!btn) return;
+      state.achLayout = btn.getAttribute('data-ach-layout') === 'list' ? 'list' : 'grid';
+      try { localStorage.setItem('xah_ach_layout', state.achLayout); } catch {}
+      applyAchLayoutUi();
+    });
+
+    let stickyRafPending = false;
+    const scheduleStickyUpdate = () => {
+      if (stickyRafPending) return;
+      stickyRafPending = true;
+      requestAnimationFrame(() => {
+        stickyRafPending = false;
+        syncTopbarHeightVar();
+        updateDetailCompactStickyVisibility();
+      });
+    };
+    window.addEventListener('scroll', scheduleStickyUpdate, { passive: true });
+    document.body.addEventListener('scroll', scheduleStickyUpdate, { passive: true });
+    window.addEventListener('resize', scheduleStickyUpdate, { passive: true });
+    window.addEventListener('orientationchange', scheduleStickyUpdate, { passive: true });
 
     // Bilingual Language Segment (auto-translates missing Chinese when switching to zh / both)
     $('langSegment').addEventListener('click', (e) => {
