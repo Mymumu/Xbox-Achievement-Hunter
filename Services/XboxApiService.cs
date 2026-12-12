@@ -13,6 +13,13 @@ public sealed class XboxApiService
     private readonly HttpClient _http;
     private readonly HttpClient _translateHttp;
 
+    private static readonly SemaphoreSlim _edgeTokenLock = new(1, 1);
+    private static string? _edgeTranslateToken;
+    private static DateTimeOffset _edgeTokenExpiresUtc = DateTimeOffset.MinValue;
+    private static long _edgeBlockedUntilTicks;
+    private static long _googleBlockedUntilTicks;
+    private static int _googleConsecutiveFailures;
+
     public XboxApiService()
     {
         _http = new HttpClient(new ResilientHttpHandler())
@@ -21,7 +28,7 @@ public sealed class XboxApiService
         };
         _translateHttp = new HttpClient(new ResilientHttpHandler())
         {
-            Timeout = TimeSpan.FromSeconds(20)
+            Timeout = TimeSpan.FromSeconds(15)
         };
     }
 
@@ -1411,42 +1418,83 @@ public sealed class XboxApiService
 
         var translatedMap = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        // 2. Dynamic character-budget chunking (max 12 lines or ~1100 chars per POST) with [i] index anchors
-        var batches = BuildTranslationChunks(uniqueTexts, maxItems: 12, maxChars: 1100);
-        for (int b = 0; b < batches.Count; b++)
+        // 2. Primary fast batch engine: Microsoft Edge Translator (native JSON array batching,
+        //    directly accessible in mainland China & globally, finishes 30-50 strings in ~1-2s).
+        if (!IsEdgeCircuitOpen())
         {
-            ct.ThrowIfCancellationRequested();
-            if (b > 0)
+            var edgeBatches = BuildTranslationChunks(uniqueTexts, maxItems: 35, maxChars: 3600);
+            for (int b = 0; b < edgeBatches.Count; b++)
             {
-                // Gentle pacing prevents Google GTX HTTP 429 rate-limits on 100+ achievement games
-                await Task.Delay(120, ct);
-            }
-
-            var chunk = batches[b];
-            var batchOut = await TranslateIndexedBatchEnToZhAsync(chunk, ct);
-            foreach (var kv in batchOut)
-            {
-                if (!string.IsNullOrWhiteSpace(kv.Value))
+                ct.ThrowIfCancellationRequested();
+                var chunk = edgeBatches[b];
+                var batchOut = await TranslateBatchViaEdgeAsync(chunk, ct);
+                if (batchOut.Count == 0 && b == 0)
                 {
-                    translatedMap[kv.Key] = kv.Value;
+                    // Edge endpoint unavailable on this network; short-circuit straight to Google/MyMemory
+                    RecordEdgeFailure();
+                    break;
+                }
+                foreach (var kv in batchOut)
+                {
+                    if (!string.IsNullOrWhiteSpace(kv.Value))
+                    {
+                        translatedMap[kv.Key] = kv.Value;
+                    }
                 }
             }
         }
 
-        // 3. Gap-fill pass: retry any strings missed in batching individually (multi-endpoint + MyMemory fallback)
+        // 3. Secondary batch fallback: Google GTX POST (6s timeout + circuit breaker so blocked networks never hang)
+        var remainingAfterEdge = uniqueTexts.Where(s => !translatedMap.ContainsKey(s)).ToList();
+        if (remainingAfterEdge.Count > 0 && !IsGoogleCircuitOpen())
+        {
+            var batches = BuildTranslationChunks(remainingAfterEdge, maxItems: 12, maxChars: 1100);
+            for (int b = 0; b < batches.Count; b++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (IsGoogleCircuitOpen()) break;
+                if (b > 0)
+                {
+                    await Task.Delay(120, ct);
+                }
+
+                var chunk = batches[b];
+                var batchOut = await TranslateIndexedBatchEnToZhAsync(chunk, ct);
+                foreach (var kv in batchOut)
+                {
+                    if (!string.IsNullOrWhiteSpace(kv.Value))
+                    {
+                        translatedMap[kv.Key] = kv.Value;
+                    }
+                }
+            }
+        }
+
+        // 4. Fast bounded gap-fill pass (max 3 concurrent, never stalls)
         var missed = uniqueTexts.Where(s => !translatedMap.ContainsKey(s)).ToList();
         if (missed.Count > 0)
         {
-            for (int m = 0; m < missed.Count; m++)
+            using var gate = new SemaphoreSlim(3, 3);
+            var gapTasks = missed.Take(20).Select(async text =>
             {
-                ct.ThrowIfCancellationRequested();
-                if (m > 0) await Task.Delay(140, ct);
-                var single = await TranslateSingleEnToZhWithFallbackAsync(missed[m], ct);
-                if (!string.IsNullOrWhiteSpace(single))
+                await gate.WaitAsync(ct);
+                try
                 {
-                    translatedMap[missed[m]] = single.Trim();
+                    var single = await TranslateSingleEnToZhWithFallbackAsync(text, ct);
+                    if (!string.IsNullOrWhiteSpace(single))
+                    {
+                        lock (translatedMap)
+                        {
+                            translatedMap[text] = single.Trim();
+                        }
+                    }
                 }
-            }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToArray();
+            await Task.WhenAll(gapTasks);
         }
 
         // 4. Apply translations back cleanly and mark IsMachineTranslatedZh ONLY when complete
@@ -1761,9 +1809,136 @@ public sealed class XboxApiService
         return translatedCount;
     }
 
+    private static bool IsEdgeCircuitOpen()
+        => DateTimeOffset.UtcNow.UtcTicks < Interlocked.Read(ref _edgeBlockedUntilTicks);
+
+    private static void RecordEdgeFailure()
+        => Interlocked.Exchange(ref _edgeBlockedUntilTicks, DateTimeOffset.UtcNow.AddMinutes(3).UtcTicks);
+
+    private static bool IsGoogleCircuitOpen()
+        => DateTimeOffset.UtcNow.UtcTicks < Interlocked.Read(ref _googleBlockedUntilTicks);
+
+    private static void RecordGoogleFailure()
+    {
+        if (Interlocked.Increment(ref _googleConsecutiveFailures) >= 2)
+        {
+            Interlocked.Exchange(ref _googleBlockedUntilTicks, DateTimeOffset.UtcNow.AddMinutes(5).UtcTicks);
+        }
+    }
+
+    private static void RecordGoogleSuccess()
+    {
+        Interlocked.Exchange(ref _googleConsecutiveFailures, 0);
+        Interlocked.Exchange(ref _googleBlockedUntilTicks, 0);
+    }
+
+    private async Task<string?> GetEdgeTranslateTokenAsync(bool forceRefresh, CancellationToken ct)
+    {
+        if (!forceRefresh && !string.IsNullOrWhiteSpace(_edgeTranslateToken) && DateTimeOffset.UtcNow < _edgeTokenExpiresUtc)
+        {
+            return _edgeTranslateToken;
+        }
+
+        await _edgeTokenLock.WaitAsync(ct);
+        try
+        {
+            if (!forceRefresh && !string.IsNullOrWhiteSpace(_edgeTranslateToken) && DateTimeOffset.UtcNow < _edgeTokenExpiresUtc)
+            {
+                return _edgeTranslateToken;
+            }
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://edge.microsoft.com/translate/auth");
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0");
+            using var resp = await _translateHttp.SendAsync(req, cts.Token);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            var token = (await resp.Content.ReadAsStringAsync(cts.Token)).Trim();
+            if (string.IsNullOrWhiteSpace(token)) return null;
+
+            _edgeTranslateToken = token;
+            _edgeTokenExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(8);
+            return token;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            _edgeTokenLock.Release();
+        }
+    }
+
+    private async Task<Dictionary<string, string>> TranslateBatchViaEdgeAsync(List<string> chunk, CancellationToken ct)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (chunk.Count == 0) return result;
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            var token = await GetEdgeTranslateTokenAsync(forceRefresh: attempt > 0, ct);
+            if (string.IsNullOrWhiteSpace(token)) return result;
+
+            try
+            {
+                var payload = chunk.Select(text => new { Text = text }).ToArray();
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(8));
+
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    "https://api-edge.cognitive.microsofttranslator.com/translate?from=en&to=zh-CHS&api-version=3.0&includeSentenceLength=false");
+                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+                req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0");
+                req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+                using var resp = await _translateHttp.SendAsync(req, cts.Token);
+                if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    if (attempt == 0) continue;
+                    return result;
+                }
+                if (!resp.IsSuccessStatusCode) return result;
+
+                var json = await resp.Content.ReadAsStringAsync(cts.Token);
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return result;
+
+                int i = 0;
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (i >= chunk.Count) break;
+                    if (item.TryGetProperty("translations", out var trArr) &&
+                        trArr.ValueKind == JsonValueKind.Array &&
+                        trArr.GetArrayLength() > 0)
+                    {
+                        var val = GetString(trArr[0], "text", "").Trim();
+                        if (!string.IsNullOrWhiteSpace(val))
+                        {
+                            result[chunk[i]] = val;
+                        }
+                    }
+                    i++;
+                }
+                return result;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch
+            {
+                return result;
+            }
+        }
+
+        return result;
+    }
+
     private async Task<string?> PostGoogleTranslateEnToZhAsync(string text, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
+        if (IsGoogleCircuitOpen()) return null;
 
         var endpoints = new[]
         {
@@ -1771,50 +1946,56 @@ public sealed class XboxApiService
             "https://translate.google.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t"
         };
 
-        for (int attempt = 0; attempt < 2; attempt++)
+        foreach (var endpoint in endpoints)
         {
-            if (attempt > 0)
+            if (IsGoogleCircuitOpen()) return null;
+            try
             {
-                await Task.Delay(450, ct);
-            }
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(6));
 
-            foreach (var endpoint in endpoints)
-            {
-                try
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                req.Content = new FormUrlEncodedContent(new[]
                 {
-                    using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-                    req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-                    req.Content = new FormUrlEncodedContent(new[]
+                    new KeyValuePair<string, string>("q", text)
+                });
+
+                using var resp = await _translateHttp.SendAsync(req, cts.Token);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    RecordGoogleFailure();
+                    continue;
+                }
+
+                var json = await resp.Content.ReadAsStringAsync(cts.Token);
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
+                    continue;
+
+                var sb = new StringBuilder();
+                var segments = doc.RootElement[0];
+                if (segments.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var seg in segments.EnumerateArray())
                     {
-                        new KeyValuePair<string, string>("q", text)
-                    });
-
-                    using var resp = await _translateHttp.SendAsync(req, ct);
-                    if (!resp.IsSuccessStatusCode) continue;
-
-                    var json = await resp.Content.ReadAsStringAsync(ct);
-                    using var doc = JsonDocument.Parse(json);
-                    if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
-                        continue;
-
-                    var sb = new StringBuilder();
-                    var segments = doc.RootElement[0];
-                    if (segments.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var seg in segments.EnumerateArray())
+                        if (seg.ValueKind == JsonValueKind.Array && seg.GetArrayLength() > 0)
                         {
-                            if (seg.ValueKind == JsonValueKind.Array && seg.GetArrayLength() > 0)
-                            {
-                                sb.Append(seg[0].GetString());
-                            }
+                            sb.Append(seg[0].GetString());
                         }
                     }
-                    var res = sb.ToString();
-                    if (!string.IsNullOrWhiteSpace(res))
-                        return res;
                 }
-                catch (OperationCanceledException) { throw; }
-                catch { }
+                var res = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(res))
+                {
+                    RecordGoogleSuccess();
+                    return res;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch
+            {
+                RecordGoogleFailure();
             }
         }
 
@@ -1825,20 +2006,25 @@ public sealed class XboxApiService
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
 
-        var gRes = await PostGoogleTranslateEnToZhAsync(text, ct);
-        if (!string.IsNullOrWhiteSpace(gRes))
-            return gRes.Trim();
+        if (!IsGoogleCircuitOpen())
+        {
+            var gRes = await PostGoogleTranslateEnToZhAsync(text, ct);
+            if (!string.IsNullOrWhiteSpace(gRes))
+                return gRes.Trim();
+        }
 
-        // Real fallback to MyMemory free API when Google endpoints fail or rate-limit (HTTP 429)
+        // Fast fallback to MyMemory free API (5s timeout so it never hangs)
         if (text.Length <= 480)
         {
             try
             {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(5));
                 var fbUrl = "https://api.mymemory.translated.net/get?langpair=en|zh-CN&q=" + Uri.EscapeDataString(text);
-                using var fbResp = await _translateHttp.GetAsync(fbUrl, ct);
+                using var fbResp = await _translateHttp.GetAsync(fbUrl, cts.Token);
                 if (fbResp.IsSuccessStatusCode)
                 {
-                    var fbJson = await fbResp.Content.ReadAsStringAsync(ct);
+                    var fbJson = await fbResp.Content.ReadAsStringAsync(cts.Token);
                     using var fbDoc = JsonDocument.Parse(fbJson);
                     if (fbDoc.RootElement.TryGetProperty("responseData", out var rd) &&
                         rd.TryGetProperty("translatedText", out var tt))
@@ -1849,7 +2035,7 @@ public sealed class XboxApiService
                     }
                 }
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
         }
         return null;

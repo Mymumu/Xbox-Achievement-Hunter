@@ -88,6 +88,7 @@
     activeAchievements: [],
     achLang: 'en', // ALWAYS resets to 'en' when opening a game!
     achFilter: 'all', // all | locked | unlocked | secret | rare
+    achFilterUserTouched: false,
     achSort: 'lockedFirst',
     achLayout: localStorage.getItem('xah_ach_layout') === 'list' ? 'list' : 'grid',
     detailHeaderPinned: localStorage.getItem('xah_detail_header_pinned') === '1',
@@ -769,8 +770,8 @@
           items: [
             '移动「🔄 刷新」按钮至游戏标题右侧（仿移动端紧凑位置，带旋转反馈），并移除顶部较少使用的「标记曾神话」按钮，操作栏更清爽。',
             '游戏详情卡片右上角新增「📌 固定（Pin）」按钮：开启后滚动浏览成就列表时顶部导航与游戏头卡始终固定，全局跨游戏持久化记忆。',
-            '成就列表升级为自适应多列网格（标准窗口 2 列、宽屏 3 列、窄屏/竖屏自动 1 列，卡片底栏严格对齐），支持一键切换多列/单列布局。',
-            '重写免费自动翻译批量引擎：改用 POST 提交 + 编号锚点 `[0]` 防错位 + 动态分批防限流 + 多节点/MyMemory 兜底与漏项补翻，彻底修复大成就数游戏漏翻描述问题并自动补全旧缓存。',
+            '成就列表升级为自适应多列网格（标准窗口 2 列、宽屏 3 列、窄屏/竖屏自动 1 列，卡片底栏严格对齐），支持一键切换多列/单列；未 100% 神话的游戏点开后默认直达「🔒 未完成」标签，已神话游戏默认停留在「全部成就」。',
+            '升级免费自动翻译引擎：新增微软 Edge 官方批量翻译作为默认首选（原生 JSON 批量极速翻译，国内免代理直连）→ 失败自动回退 Google GTX（6s 超时 + 熔断）→ MyMemory 兜底，自动补全旧缓存漏翻描述；精简语言栏为 English | 简体中文 | 中英双语 + 极简 14px 旋转细圆环 Loading。',
             '设置页「界面显示语言」前新增通用 🌐 地球语言图标，方便任意语种用户一眼定位。'
           ]
         },
@@ -945,8 +946,8 @@
           items: [
             'Moved Refresh right beside the game title with spin animation and removed the rarely used "Mark Previously Mythic" button for a cleaner action bar.',
             'Added a global sticky "Pin" button at the top-right of the game hero card (remembered across all games).',
-            'Upgraded achievements to a responsive 2–3 column card grid (auto-collapses to 1 column on narrow screens) with a grid/list toggle.',
-            'Rebuilt the free batch translation engine (POST requests, `[0]` alignment markers, dynamic chunking, anti-429 pacing, multi-endpoint + MyMemory fallback, gap-fill retries & auto-backfill of partial cached descriptions).',
+            'Upgraded achievements to a responsive 2–3 column card grid (auto-collapses to 1 column on narrow screens) with a grid/list toggle; incomplete games now open directly on the "🔒 Locked" filter while 100% Mythic games open on "All".',
+            'Upgraded free auto-translator: Microsoft Edge batch JSON translator as fast primary -> Google GTX (6s timeout + circuit breaker) -> MyMemory fallback, with auto-backfill of partial cached descriptions and a minimal 14px inline loading ring next to compact English | 简体中文 | Bilingual tabs.',
             'Added a universal globe badge next to Display Language in Settings.'
           ]
         },
@@ -2835,7 +2836,12 @@
 
     if (!forceRefresh) {
       state.achLang = 'en'; // ALWAYS default to English on open!
-      state.achFilter = 'all';
+      state.achFilterUserTouched = false;
+      const hasLockedHint = !game.isCompleted100 && (
+        (game.totalAchievements > 0 && game.currentAchievements < game.totalAchievements) ||
+        (game.totalGamerscore > 0 && game.currentGamerscore < game.totalGamerscore)
+      );
+      state.achFilter = hasLockedHint ? 'locked' : 'all';
       state.achSearch = '';
       state.revealedSecrets.clear();
       $('achSearchInput').value = '';
@@ -2871,6 +2877,11 @@
         if (idx >= 0) state.games[idx] = res.game;
       }
       state.activeAchievements = Array.isArray(res.achievements) ? res.achievements : [];
+      if (!forceRefresh && !state.achFilterUserTouched) {
+        const lockedCount = state.activeAchievements.filter((a) => !a.isUnlocked).length;
+        state.achFilter = (!state.activeGame.isCompleted100 && lockedCount > 0) ? 'locked' : 'all';
+        updateAchFilterPillsUi();
+      }
       renderDetailHero();
       updateAchCounts();
       renderAchievementsList();
@@ -3022,9 +3033,6 @@
     const badge = $('autoTranslatingBadge');
     state.translatingTitleId = reqTitleId;
     if (badge) {
-      badge.textContent = isZhUi()
-        ? `⏳ 正在自动翻译中文（${missingItems.length} 条）...`
-        : `⏳ Auto-translating (${missingItems.length})...`;
       badge.classList.remove('hidden');
     }
 
@@ -3989,6 +3997,7 @@
     $('achFilterPills').addEventListener('click', (e) => {
       const btn = e.target.closest('.pill');
       if (!btn) return;
+      state.achFilterUserTouched = true;
       state.achFilter = btn.getAttribute('data-ach-filter') || 'all';
       updateAchFilterPillsUi();
       renderAchievementsList();

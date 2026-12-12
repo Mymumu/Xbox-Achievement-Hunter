@@ -2123,23 +2123,15 @@ html, body {
   font-size: 12px;
 }
 
-.auto-translate-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--xbox-mint);
-  background: var(--xbox-mint-soft);
-  border: 1px solid var(--xbox-mint-border);
-  animation: autoTransPulse 1.5s ease-in-out infinite;
-}
-
-@keyframes autoTransPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.62; }
+.auto-translate-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--xbox-mint-soft);
+  border-top-color: var(--xbox-mint);
+  animation: spin360 0.72s linear infinite;
+  flex-shrink: 0;
 }
 
 .ach-gs-col {
