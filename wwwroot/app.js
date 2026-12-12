@@ -34,7 +34,7 @@
   let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.12.0',
+    appVersion: '1.12.1',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -95,7 +95,8 @@
     showSecrets: true,
     revealedSecrets: new Set(),
     isLoadingAch: false,
-    translatingTitleId: ''
+    translatingTitleId: '',
+    autoTranslatedTitles: new Set()
   };
 
   const $ = (id) => document.getElementById(id);
@@ -764,6 +765,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '彻底修复大成就数游戏翻译不齐 / 漏翻描述问题',
+          items: [
+            '重写免费自动翻译批量引擎：改用 POST 表单提交（突破 GET 长度上限）+ 编号锚点 `[0]` 防换行错位 + 动态字符分批与 120ms 温和防限流间隔，并修复 Google 接口遇限流时无法触发备用节点与 MyMemory 兜底的缺陷。',
+            '新增「漏项精准补翻」与「半残缓存自动修复」机制：不再错误地将仅翻出标题、漏翻描述的成就标记为完成；打开之前已经漏翻描述的旧游戏并切到中文/双语时，会自动识别并补齐缺失的中文描述。'
+          ]
+        },
+        {
+          ver: 'v1.12.0',
           title: '详情页全面体验升级 · 全局固定顶栏（Pin）· 自适应多列成就网格',
           items: [
             '移动「🔄 刷新」按钮至游戏标题右侧（仿移动端紧凑位置），顶部操作栏更清爽，刷新时图标自动旋转反馈。',
@@ -939,6 +948,14 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Fix Incomplete Achievement Translations on Large Games & Auto-Backfill',
+          items: [
+            'Rebuilt the free batch translation engine using POST requests (no GET length limit), indexed `[0]` alignment markers, dynamic character-budget chunking, gentle anti-429 pacing, true multi-endpoint + MyMemory fallback, and a targeted gap-fill pass.',
+            'Automatically detects and backfills previously half-translated cached achievements (e.g. translated title with missing English description) when switching to Chinese or Bilingual.'
+          ]
+        },
+        {
+          ver: 'v1.12.0',
           title: 'Detail Page Overhaul · Global Sticky Pin Header · Responsive Multi-Column Achievements',
           items: [
             'Moved the Refresh button right beside the game title with a subtle spin animation while refreshing.',
@@ -2842,6 +2859,9 @@
       updateAchFilterPillsUi();
     }
 
+    if (forceRefresh) {
+      state.autoTranslatedTitles.delete(titleId);
+    }
     showDetailView();
     renderDetailHero();
     setAchLoading(true);
@@ -2980,23 +3000,52 @@
     if (state.activeGame) renderDetailHero();
   }
 
+  function hasAsciiLetters(s) {
+    if (!s) return false;
+    const m = String(s).match(/[A-Za-z]/g);
+    return !!(m && m.length >= 2);
+  }
+
+  function isUntranslatedText(en, zh) {
+    const cleanEn = String(en || '').replace(/\s+/g, ' ').trim();
+    if (!cleanEn || !hasAsciiLetters(cleanEn)) return false;
+    const cleanZh = String(zh || '').replace(/\s+/g, ' ').trim();
+    if (!cleanZh) return true;
+    return cleanEn.toLowerCase() === cleanZh.toLowerCase();
+  }
+
+  function achievementNeedsZhTranslation(a) {
+    if (!a || a.hasOfficialZh) return false;
+    if (!a.isMachineTranslatedZh) return true;
+    const enDesc = a.descriptionEn || a.lockedDescriptionEn || '';
+    const zhDesc = a.descriptionZh || a.lockedDescriptionZh || '';
+    if (isUntranslatedText(enDesc, zhDesc)) return true;
+    if (a.lockedDescriptionEn && isUntranslatedText(a.lockedDescriptionEn, a.lockedDescriptionZh)) return true;
+    if (!a.nameZh && hasAsciiLetters(a.nameEn)) return true;
+    return false;
+  }
+
   async function autoTranslateActiveGameIfNeeded() {
     if (!state.activeGame) return;
     if (state.achLang !== 'zh' && state.achLang !== 'both') return;
     const reqTitleId = state.activeGame.titleId;
     if (state.translatingTitleId === reqTitleId) return;
-    const missingZh = state.activeAchievements.some((a) => !a.hasOfficialZh && !a.isMachineTranslatedZh);
-    if (!missingZh) return;
+    const missingItems = state.activeAchievements.filter(achievementNeedsZhTranslation);
+    if (missingItems.length === 0) return;
+    if (state.autoTranslatedTitles.has(reqTitleId)) return;
 
     const badge = $('autoTranslatingBadge');
     state.translatingTitleId = reqTitleId;
     if (badge) {
-      badge.textContent = isZhUi() ? '⏳ 正在自动翻译中文...' : '⏳ Auto-translating...';
+      badge.textContent = isZhUi()
+        ? `⏳ 正在自动翻译中文（${missingItems.length} 条）...`
+        : `⏳ Auto-translating (${missingItems.length})...`;
       badge.classList.remove('hidden');
     }
 
     try {
       const res = await invokeHost('translateGameAchievements', { titleId: reqTitleId });
+      state.autoTranslatedTitles.add(reqTitleId);
       if (!state.activeGame || state.activeGame.titleId !== reqTitleId) return;
       if (Array.isArray(res.achievements)) {
         state.activeAchievements = res.achievements;
@@ -3005,7 +3054,7 @@
       if ((res.translatedCount || 0) > 0) {
         showToast(
           isZhUi()
-            ? `✨ 已自动翻译 ${res.translatedCount} 条成就并缓存到本地`
+            ? `✨ 已自动翻译并补全 ${res.translatedCount} 条成就`
             : `✨ Auto-translated ${res.translatedCount} achievements!`,
           'success',
           2600

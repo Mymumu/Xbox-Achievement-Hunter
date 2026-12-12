@@ -1352,6 +1352,7 @@ public sealed class XboxApiService
     /// <summary>
     /// Optional on-demand machine translation (Free Auto / DeepL / OpenAI-Compatible)
     /// for games that do not provide official Chinese Xbox Live achievement metadata.
+    /// Automatically detects and backfills partially translated cached entries too.
     /// </summary>
     public async Task<int> MachineTranslateMissingChineseAsync(
         List<CachedAchievement> achievements,
@@ -1359,7 +1360,7 @@ public sealed class XboxApiService
         CancellationToken ct = default)
     {
         var targets = achievements
-            .Where(a => !a.HasOfficialZh && !a.IsMachineTranslatedZh)
+            .Where(NeedsChineseTranslation)
             .ToList();
 
         if (targets.Count == 0) return 0;
@@ -1379,86 +1380,241 @@ public sealed class XboxApiService
             return await TranslateViaOpenAiCompatAsync(targets, cfg, ct);
         }
 
-        int translatedCount = 0;
-        const int batchSize = 15;
+        // 1. Collect all unique English texts that actually need Chinese translation (deduplicated!)
+        var uniqueTexts = new List<string>();
+        var uniqueSet = new HashSet<string>(StringComparer.Ordinal);
+        void AddIfNeeded(string? en, string? zh, bool forceIfNeverTranslated)
+        {
+            var cleaned = CleanSingleLine(en ?? "");
+            if (cleaned == "-" || !HasAsciiLetters(cleaned)) return;
+            if (!forceIfNeverTranslated && !IsUntranslatedText(cleaned, zh)) return;
+            if (uniqueSet.Add(cleaned))
+            {
+                uniqueTexts.Add(cleaned);
+            }
+        }
 
-        for (int i = 0; i < targets.Count; i += batchSize)
+        foreach (var a in targets)
+        {
+            bool never = !a.IsMachineTranslatedZh;
+            AddIfNeeded(a.NameEn, a.NameZh, never);
+            var mainDesc = !string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn;
+            var mainDescZh = !string.IsNullOrWhiteSpace(a.DescriptionZh) ? a.DescriptionZh : a.LockedDescriptionZh;
+            AddIfNeeded(mainDesc, mainDescZh, never);
+
+            if (!string.IsNullOrWhiteSpace(a.LockedDescriptionEn) &&
+                !string.Equals(CleanSingleLine(a.LockedDescriptionEn), CleanSingleLine(mainDesc), StringComparison.OrdinalIgnoreCase))
+            {
+                AddIfNeeded(a.LockedDescriptionEn, a.LockedDescriptionZh, never);
+            }
+        }
+
+        var translatedMap = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // 2. Dynamic character-budget chunking (max 12 lines or ~1100 chars per POST) with [i] index anchors
+        var batches = BuildTranslationChunks(uniqueTexts, maxItems: 12, maxChars: 1100);
+        for (int b = 0; b < batches.Count; b++)
         {
             ct.ThrowIfCancellationRequested();
-            var batch = targets.Skip(i).Take(batchSize).ToList();
-
-            // Pack name & description lines cleanly using a rare separator
-            var lines = new List<string>(batch.Count * 2);
-            foreach (var a in batch)
+            if (b > 0)
             {
-                lines.Add(CleanSingleLine(a.NameEn));
-                var desc = !string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn;
-                lines.Add(CleanSingleLine(desc));
+                // Gentle pacing prevents Google GTX HTTP 429 rate-limits on 100+ achievement games
+                await Task.Delay(120, ct);
             }
 
-            var joined = string.Join("\n", lines);
-            var translated = await TranslateBlockEnToZhAsync(joined, ct);
-            if (string.IsNullOrWhiteSpace(translated))
+            var chunk = batches[b];
+            var batchOut = await TranslateIndexedBatchEnToZhAsync(chunk, ct);
+            foreach (var kv in batchOut)
             {
-                // Fallback item-by-item via secondary endpoint if batch call failed
-                foreach (var item in batch)
+                if (!string.IsNullOrWhiteSpace(kv.Value))
                 {
-                    var n = await TranslateBlockEnToZhAsync(item.NameEn, ct);
-                    var d = await TranslateBlockEnToZhAsync(
-                        !string.IsNullOrWhiteSpace(item.DescriptionEn) ? item.DescriptionEn : item.LockedDescriptionEn, ct);
-                    if (!string.IsNullOrWhiteSpace(n)) item.NameZh = n.Trim();
-                    if (!string.IsNullOrWhiteSpace(d))
-                    {
-                        item.DescriptionZh = d.Trim();
-                        item.LockedDescriptionZh = d.Trim();
-                    }
-                    if (!string.IsNullOrWhiteSpace(n) || !string.IsNullOrWhiteSpace(d))
-                    {
-                        item.IsMachineTranslatedZh = true;
-                        translatedCount++;
-                    }
-                }
-                continue;
-            }
-
-            var outLines = translated.Split('\n');
-            if (outLines.Length >= batch.Count * 2)
-            {
-                for (int j = 0; j < batch.Count; j++)
-                {
-                    var nameZh = outLines[j * 2].Trim();
-                    var descZh = outLines[j * 2 + 1].Trim();
-                    if (!string.IsNullOrWhiteSpace(nameZh)) batch[j].NameZh = nameZh;
-                    if (!string.IsNullOrWhiteSpace(descZh))
-                    {
-                        batch[j].DescriptionZh = descZh;
-                        batch[j].LockedDescriptionZh = descZh;
-                    }
-                    batch[j].IsMachineTranslatedZh = true;
-                    translatedCount++;
-                }
-            }
-            else
-            {
-                // Fallback: translate item-by-item for this batch if line counts diverged
-                foreach (var item in batch)
-                {
-                    var n = await TranslateBlockEnToZhAsync(item.NameEn, ct);
-                    var d = await TranslateBlockEnToZhAsync(
-                        !string.IsNullOrWhiteSpace(item.DescriptionEn) ? item.DescriptionEn : item.LockedDescriptionEn, ct);
-                    if (!string.IsNullOrWhiteSpace(n)) item.NameZh = n.Trim();
-                    if (!string.IsNullOrWhiteSpace(d))
-                    {
-                        item.DescriptionZh = d.Trim();
-                        item.LockedDescriptionZh = d.Trim();
-                    }
-                    item.IsMachineTranslatedZh = true;
-                    translatedCount++;
+                    translatedMap[kv.Key] = kv.Value;
                 }
             }
         }
 
+        // 3. Gap-fill pass: retry any strings missed in batching individually (multi-endpoint + MyMemory fallback)
+        var missed = uniqueTexts.Where(s => !translatedMap.ContainsKey(s)).ToList();
+        if (missed.Count > 0)
+        {
+            for (int m = 0; m < missed.Count; m++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (m > 0) await Task.Delay(140, ct);
+                var single = await TranslateSingleEnToZhWithFallbackAsync(missed[m], ct);
+                if (!string.IsNullOrWhiteSpace(single))
+                {
+                    translatedMap[missed[m]] = single.Trim();
+                }
+            }
+        }
+
+        // 4. Apply translations back cleanly and mark IsMachineTranslatedZh ONLY when complete
+        int translatedCount = 0;
+        foreach (var a in targets)
+        {
+            bool changed = false;
+
+            var nameKey = CleanSingleLine(a.NameEn);
+            if (translatedMap.TryGetValue(nameKey, out var nameZh) && !string.IsNullOrWhiteSpace(nameZh))
+            {
+                a.NameZh = nameZh;
+                changed = true;
+            }
+
+            var mainDesc = !string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn;
+            var mainDescKey = CleanSingleLine(mainDesc);
+            if (translatedMap.TryGetValue(mainDescKey, out var descZh) && !string.IsNullOrWhiteSpace(descZh))
+            {
+                a.DescriptionZh = descZh;
+                if (string.IsNullOrWhiteSpace(a.LockedDescriptionEn) ||
+                    string.Equals(CleanSingleLine(a.LockedDescriptionEn), mainDescKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    a.LockedDescriptionZh = descZh;
+                }
+                changed = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(a.LockedDescriptionEn))
+            {
+                var lockedKey = CleanSingleLine(a.LockedDescriptionEn);
+                if (translatedMap.TryGetValue(lockedKey, out var lockedZh) && !string.IsNullOrWhiteSpace(lockedZh))
+                {
+                    a.LockedDescriptionZh = lockedZh;
+                    if (string.IsNullOrWhiteSpace(a.DescriptionZh))
+                        a.DescriptionZh = lockedZh;
+                    changed = true;
+                }
+            }
+
+            // Only mark complete if we didn't leave an English description completely untranslated
+            bool descStillMissing = NeedsDescriptionTranslation(a);
+            if (changed && !descStillMissing)
+            {
+                a.IsMachineTranslatedZh = true;
+                translatedCount++;
+            }
+            else if (changed)
+            {
+                translatedCount++;
+            }
+        }
+
         return translatedCount;
+    }
+
+    private static bool HasAsciiLetters(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return false;
+        int count = 0;
+        foreach (char c in s)
+        {
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
+            {
+                count++;
+                if (count >= 2) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsUntranslatedText(string? en, string? zh)
+    {
+        var cleanEn = CleanSingleLine(en ?? "");
+        if (cleanEn == "-" || !HasAsciiLetters(cleanEn)) return false;
+        if (string.IsNullOrWhiteSpace(zh)) return true;
+        var cleanZh = CleanSingleLine(zh);
+        return string.Equals(cleanEn, cleanZh, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool NeedsDescriptionTranslation(CachedAchievement a)
+    {
+        var enDesc = !string.IsNullOrWhiteSpace(a.DescriptionEn) ? a.DescriptionEn : a.LockedDescriptionEn;
+        var zhDesc = !string.IsNullOrWhiteSpace(a.DescriptionZh) ? a.DescriptionZh : a.LockedDescriptionZh;
+        if (IsUntranslatedText(enDesc, zhDesc)) return true;
+        if (!string.IsNullOrWhiteSpace(a.LockedDescriptionEn) && IsUntranslatedText(a.LockedDescriptionEn, a.LockedDescriptionZh))
+            return true;
+        return false;
+    }
+
+    private static bool NeedsChineseTranslation(CachedAchievement a)
+    {
+        if (a.HasOfficialZh) return false;
+        if (!a.IsMachineTranslatedZh) return true;
+        if (NeedsDescriptionTranslation(a)) return true;
+        if (string.IsNullOrWhiteSpace(a.NameZh) && HasAsciiLetters(a.NameEn)) return true;
+        return false;
+    }
+
+    private static List<List<string>> BuildTranslationChunks(List<string> items, int maxItems, int maxChars)
+    {
+        var chunks = new List<List<string>>();
+        var cur = new List<string>();
+        int curChars = 0;
+
+        foreach (var item in items)
+        {
+            int itemLen = item.Length + 8;
+            if (cur.Count > 0 && (cur.Count >= maxItems || curChars + itemLen > maxChars))
+            {
+                chunks.Add(cur);
+                cur = new List<string>();
+                curChars = 0;
+            }
+            cur.Add(item);
+            curChars += itemLen;
+        }
+        if (cur.Count > 0) chunks.Add(cur);
+        return chunks;
+    }
+
+    private async Task<Dictionary<string, string>> TranslateIndexedBatchEnToZhAsync(List<string> chunk, CancellationToken ct)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (chunk.Count == 0) return result;
+
+        var sb = new StringBuilder();
+        for (int i = 0; i < chunk.Count; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            sb.Append('[').Append(i).Append("] ").Append(chunk[i]);
+        }
+
+        var translated = await PostGoogleTranslateEnToZhAsync(sb.ToString(), ct);
+        if (string.IsNullOrWhiteSpace(translated)) return result;
+
+        // Parse indexed markers [0] ... [1] ... resiliently even if newlines shift or brackets become full-width 【0】
+        var matches = Regex.Matches(translated, @"(?:\[|【)\s*(\d+)\s*(?:\]|】)\s*");
+        if (matches.Count > 0)
+        {
+            for (int m = 0; m < matches.Count; m++)
+            {
+                if (!int.TryParse(matches[m].Groups[1].Value, out int idx)) continue;
+                if (idx < 0 || idx >= chunk.Count) continue;
+
+                int start = matches[m].Index + matches[m].Length;
+                int end = (m + 1 < matches.Count) ? matches[m + 1].Index : translated.Length;
+                string seg = translated[start..end].Trim();
+                if (!string.IsNullOrWhiteSpace(seg))
+                {
+                    result[chunk[idx]] = seg;
+                }
+            }
+            return result;
+        }
+
+        // Secondary line-count alignment fallback if engine stripped all markers
+        var lines = translated.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == chunk.Count)
+        {
+            for (int i = 0; i < chunk.Count; i++)
+            {
+                var cleaned = lines[i].Trim();
+                if (!string.IsNullOrWhiteSpace(cleaned))
+                    result[chunk[i]] = cleaned;
+            }
+        }
+        return result;
     }
 
     private async Task<int> TranslateViaDeepLAsync(List<CachedAchievement> targets, TranslatorConfig cfg, CancellationToken ct)
@@ -1605,61 +1761,98 @@ public sealed class XboxApiService
         return translatedCount;
     }
 
-    private async Task<string?> TranslateBlockEnToZhAsync(string text, CancellationToken ct)
+    private async Task<string?> PostGoogleTranslateEnToZhAsync(string text, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
-        try
+
+        var endpoints = new[]
         {
-            var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=" +
-                      Uri.EscapeDataString(text);
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
-            using var resp = await _translateHttp.SendAsync(req, ct);
-            if (!resp.IsSuccessStatusCode) return null;
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t",
+            "https://translate.google.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t"
+        };
 
-            var json = await resp.Content.ReadAsStringAsync(ct);
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
-                return null;
-
-            var sb = new StringBuilder();
-            var segments = doc.RootElement[0];
-            if (segments.ValueKind == JsonValueKind.Array)
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (attempt > 0)
             {
-                foreach (var seg in segments.EnumerateArray())
-                {
-                    if (seg.ValueKind == JsonValueKind.Array && seg.GetArrayLength() > 0)
-                    {
-                        sb.Append(seg[0].GetString());
-                    }
-                }
+                await Task.Delay(450, ct);
             }
-            return sb.ToString();
-        }
-        catch
-        {
-            // Fallback to MyMemory free API for shorter strings if Google GTX fails
-            if (text.Length <= 480)
+
+            foreach (var endpoint in endpoints)
             {
                 try
                 {
-                    var fbUrl = "https://api.mymemory.translated.net/get?langpair=en|zh-CN&q=" + Uri.EscapeDataString(text);
-                    using var fbResp = await _translateHttp.GetAsync(fbUrl, ct);
-                    if (fbResp.IsSuccessStatusCode)
+                    using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                    req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                    req.Content = new FormUrlEncodedContent(new[]
                     {
-                        var fbJson = await fbResp.Content.ReadAsStringAsync(ct);
-                        using var fbDoc = JsonDocument.Parse(fbJson);
-                        if (fbDoc.RootElement.TryGetProperty("responseData", out var rd) &&
-                            rd.TryGetProperty("translatedText", out var tt))
+                        new KeyValuePair<string, string>("q", text)
+                    });
+
+                    using var resp = await _translateHttp.SendAsync(req, ct);
+                    if (!resp.IsSuccessStatusCode) continue;
+
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
+                        continue;
+
+                    var sb = new StringBuilder();
+                    var segments = doc.RootElement[0];
+                    if (segments.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var seg in segments.EnumerateArray())
                         {
-                            return tt.GetString();
+                            if (seg.ValueKind == JsonValueKind.Array && seg.GetArrayLength() > 0)
+                            {
+                                sb.Append(seg[0].GetString());
+                            }
                         }
                     }
+                    var res = sb.ToString();
+                    if (!string.IsNullOrWhiteSpace(res))
+                        return res;
                 }
+                catch (OperationCanceledException) { throw; }
                 catch { }
             }
-            return null;
         }
+
+        return null;
+    }
+
+    private async Task<string?> TranslateSingleEnToZhWithFallbackAsync(string text, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+
+        var gRes = await PostGoogleTranslateEnToZhAsync(text, ct);
+        if (!string.IsNullOrWhiteSpace(gRes))
+            return gRes.Trim();
+
+        // Real fallback to MyMemory free API when Google endpoints fail or rate-limit (HTTP 429)
+        if (text.Length <= 480)
+        {
+            try
+            {
+                var fbUrl = "https://api.mymemory.translated.net/get?langpair=en|zh-CN&q=" + Uri.EscapeDataString(text);
+                using var fbResp = await _translateHttp.GetAsync(fbUrl, ct);
+                if (fbResp.IsSuccessStatusCode)
+                {
+                    var fbJson = await fbResp.Content.ReadAsStringAsync(ct);
+                    using var fbDoc = JsonDocument.Parse(fbJson);
+                    if (fbDoc.RootElement.TryGetProperty("responseData", out var rd) &&
+                        rd.TryGetProperty("translatedText", out var tt))
+                    {
+                        var val = tt.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(val) && !val.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase))
+                            return val;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+        }
+        return null;
     }
 
     private static string CleanSingleLine(string s)

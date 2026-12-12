@@ -405,7 +405,7 @@ public sealed class RemoteInstallResultDto
 
 public sealed class AppBootstrapDto
 {
-    public string AppVersion { get; set; } = "1.12.0";
+    public string AppVersion { get; set; } = "1.12.1";
     public bool IsLoggedIn { get; set; }
     public bool HasStoreCollectionsAuth { get; set; }
     public bool NeedsStoreAuthForOwned { get; set; }
