@@ -12,6 +12,7 @@ using Android.Widget;
 using Java.Interop;
 using XboxAchievementHunter.Models;
 using XboxAchievementHunter.Services;
+using Path = System.IO.Path;
 
 namespace XboxAchievementHunter.Android;
 
