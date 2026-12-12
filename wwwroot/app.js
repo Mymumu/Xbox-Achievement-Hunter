@@ -34,7 +34,7 @@
   let mythicSvgSeq = 0;
 
   const state = {
-    appVersion: '1.11.2',
+    appVersion: '1.12.0',
     settingsTab: 'general',
     isLoggedIn: false,
     hasStoreCollectionsAuth: false,
@@ -89,6 +89,8 @@
     achLang: 'en', // ALWAYS resets to 'en' when opening a game!
     achFilter: 'all', // all | locked | unlocked | secret | rare
     achSort: 'lockedFirst',
+    achLayout: localStorage.getItem('xah_ach_layout') === 'list' ? 'list' : 'grid',
+    detailHeaderPinned: localStorage.getItem('xah_detail_header_pinned') === '1',
     achSearch: '',
     showSecrets: true,
     revealedSecrets: new Set(),
@@ -566,9 +568,42 @@
     document.body.scrollTop = top;
   }
 
+  function syncTopbarHeightVar() {
+    const tb = document.querySelector('.topbar');
+    if (tb) {
+      document.documentElement.style.setProperty('--topbar-height', `${Math.round(tb.getBoundingClientRect().height)}px`);
+    }
+  }
+
+  function applyDetailPinUi() {
+    const pinned = !!state.detailHeaderPinned;
+    const sticky = $('detailHeaderSticky');
+    const btn = $('detailPinBtn');
+    const label = $('detailPinLabel');
+    if (sticky) sticky.classList.toggle('is-pinned', pinned);
+    if (btn) {
+      btn.classList.toggle('is-pinned', pinned);
+      btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    }
+    if (label) {
+      label.textContent = pinned ? t('detail.pinnedBtn') : t('detail.pinBtn');
+    }
+    if (pinned) syncTopbarHeightVar();
+  }
+
+  function applyAchLayoutUi() {
+    const isList = state.achLayout === 'list';
+    $('achList')?.classList.toggle('is-single-col', isList);
+    $('achLayoutGridBtn')?.classList.toggle('active', !isList);
+    $('achLayoutListBtn')?.classList.toggle('active', isList);
+  }
+
   function showDetailView() {
     hideAllViews();
     $('detailView').classList.remove('hidden');
+    syncTopbarHeightVar();
+    applyDetailPinUi();
+    applyAchLayoutUi();
     setPageScrollTop(0);
   }
 
@@ -729,6 +764,16 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: '详情页全面体验升级 · 全局固定顶栏（Pin）· 自适应多列成就网格',
+          items: [
+            '移动「🔄 刷新」按钮至游戏标题右侧（仿移动端紧凑位置），顶部操作栏更清爽，刷新时图标自动旋转反馈。',
+            '游戏详情卡片右上角新增「📌 固定（Pin）」按钮：开启后滚动浏览长成就列表时顶部导航与游戏名/进度栏始终固定在上方，且全局跨游戏持久化记忆（取消固定亦全局生效）。',
+            '成就列表升级为自适应多列网格（标准窗口 2 列、宽屏 3 列、窄屏/竖屏自动 1 列，卡片底栏严格对齐，告别大面积留白），同时支持一键切换多列/单列布局。',
+            '设置页「界面显示语言」前新增直观的 🌐 地球语言图标，方便任意语种用户一眼定位语言设置。'
+          ]
+        },
+        {
+          ver: 'v1.11.2',
           title: '成就明细交互精简 · 切中文/双语自动翻译 · 卡片内联复制与搜索',
           items: [
             '精简成就语言切换栏：移除多余的「一键切中文/切回英文」和「翻译为中文」按钮，只保留「English (默认) / 简体中文 / 中英双语」三段切换。',
@@ -894,6 +939,16 @@
         {
           ver: `v${state.appVersion}`,
           latest: true,
+          title: 'Detail Page Overhaul · Global Sticky Pin Header · Responsive Multi-Column Achievements',
+          items: [
+            'Moved the Refresh button right beside the game title with a subtle spin animation while refreshing.',
+            'Added a global "Pin" button at the top-right of the game hero card: locks the game header & progress bar to the top while scrolling achievements, remembered across all games.',
+            'Upgraded the achievements list to a responsive 2–3 column card grid (auto-collapses to 1 column on narrow/portrait monitors) with an optional grid/list toggle.',
+            'Added a universal globe language badge next to Display Language in Settings for instant recognition in any locale.'
+          ]
+        },
+        {
+          ver: 'v1.11.2',
           title: 'Streamlined Achievement Details · Auto-Translate on ZH/Bilingual · Inline Copy & Search',
           items: [
             'Simplified the language bar to clean English / Chinese / Bilingual tabs — removed the redundant quick-flip and manual translate buttons.',
@@ -2790,6 +2845,11 @@
     showDetailView();
     renderDetailHero();
     setAchLoading(true);
+    const refreshBtn = $('detailRefreshBtn');
+    if (forceRefresh && refreshBtn) {
+      refreshBtn.classList.add('is-spinning');
+      refreshBtn.disabled = true;
+    }
 
     try {
       const res = await invokeHost('getGameAchievements', { titleId, forceRefresh });
@@ -2822,6 +2882,10 @@
       $('achEmptyState').classList.remove('hidden');
     } finally {
       setAchLoading(false);
+      if (refreshBtn) {
+        refreshBtn.classList.remove('is-spinning');
+        refreshBtn.disabled = false;
+      }
     }
   }
 
@@ -3110,9 +3174,12 @@
           </div>
           <div class="ach-main">
             <div class="ach-header-row">
-              ${nameHtml}
-              ${secretBadge}
-              ${mtBadge}
+              <div class="ach-title-group">
+                ${nameHtml}
+                ${secretBadge}
+                ${mtBadge}
+              </div>
+              <span class="ach-gs-badge"><span class="g-dot">G</span>${a.gamerscore || 0}</span>
             </div>
             ${descHtml}
             ${incBar}
@@ -3124,9 +3191,6 @@
                 <button class="ach-inline-btn ach-inline-icon" data-guide-google="${esc(a.nameEn)}" title="${esc(isZhUi() ? 'Google 搜索该成就攻略' : 'Search achievement guide on Google')}">🔎</button>
               </div>
             </div>
-          </div>
-          <div class="ach-gs-col">
-            <span class="ach-gs-badge"><span class="g-dot">G</span>${a.gamerscore || 0}</span>
           </div>
         </article>
       `;
@@ -3183,6 +3247,7 @@
       if (state.activeGame) {
         updateLangButtonsUi();
         renderDetailHero();
+        applyDetailPinUi();
         renderAchievementsList();
       }
       if (state.translatorConfig) applyTranslatorConfigToForm(state.translatorConfig);
@@ -3840,6 +3905,28 @@
     });
     $('detailRefreshBtn').addEventListener('click', () => {
       if (state.activeGame) openGameDetail(state.activeGame.titleId, true);
+    });
+    $('detailPinBtn')?.addEventListener('click', () => {
+      state.detailHeaderPinned = !state.detailHeaderPinned;
+      try { localStorage.setItem('xah_detail_header_pinned', state.detailHeaderPinned ? '1' : '0'); } catch {}
+      applyDetailPinUi();
+      showToast(
+        state.detailHeaderPinned
+          ? (isZhUi() ? '📌 已固定顶部游戏信息栏（所有游戏默认生效）' : '📌 Header pinned globally for all games')
+          : (isZhUi() ? '已取消固定顶部游戏信息栏（所有游戏已取消）' : 'Header unpinned for all games'),
+        'info',
+        2200
+      );
+    });
+    $('achLayoutSwitch')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ach-layout]');
+      if (!btn) return;
+      state.achLayout = btn.getAttribute('data-ach-layout') === 'list' ? 'list' : 'grid';
+      try { localStorage.setItem('xah_ach_layout', state.achLayout); } catch {}
+      applyAchLayoutUi();
+    });
+    window.addEventListener('resize', () => {
+      if (state.detailHeaderPinned) syncTopbarHeightVar();
     });
     $('detailWatchlistBtn').addEventListener('click', async () => {
       if (!state.activeGame) return;

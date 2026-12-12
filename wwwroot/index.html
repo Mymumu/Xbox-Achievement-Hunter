@@ -374,45 +374,60 @@
 
     <!-- Game Detail & Achievements View -->
     <main id="detailView" class="detail-view hidden">
-      <div class="detail-nav-bar">
-        <button id="backToLibraryBtn" class="btn btn-ghost" data-i18n="detail.backBtn">← 返回游戏库 (Esc)</button>
-        <div class="detail-nav-actions">
-          <button id="detailLaunchBtn" class="btn btn-primary hidden" data-i18n="detail.launchBtn">▶ 启动游戏</button>
-          <button id="detailDownloadBtn" class="btn btn-accent-soft" data-i18n="detail.downloadBtn">📥 下载到主机 / PC</button>
-          <button id="detailUninstallBtn" class="btn btn-danger-soft hidden" data-i18n="detail.uninstallBtn">🗑️ 卸载</button>
-          <button id="detailStoreBtn" class="btn btn-ghost hidden" data-i18n="detail.storeBtn">🛒 微软商店</button>
-          <button id="detailWatchlistBtn" class="btn btn-ghost">☆ 重点监控</button>
-          <button id="detailIgnoreBtn" class="btn btn-ghost">🚫 忽略</button>
-          <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾神话</button>
-          <button id="detailRefreshBtn" class="btn btn-secondary" data-i18n="detail.refreshBtn">🔄 刷新该游戏成就</button>
+      <div id="detailHeaderSticky" class="detail-header-sticky">
+        <div class="detail-nav-bar">
+          <button id="backToLibraryBtn" class="btn btn-ghost" data-i18n="detail.backBtn">← 返回游戏库 (Esc)</button>
+          <div class="detail-nav-actions">
+            <button id="detailLaunchBtn" class="btn btn-primary hidden" data-i18n="detail.launchBtn">▶ 启动游戏</button>
+            <button id="detailDownloadBtn" class="btn btn-accent-soft" data-i18n="detail.downloadBtn">📥 下载到主机 / PC</button>
+            <button id="detailUninstallBtn" class="btn btn-danger-soft hidden" data-i18n="detail.uninstallBtn">🗑️ 卸载</button>
+            <button id="detailStoreBtn" class="btn btn-ghost hidden" data-i18n="detail.storeBtn">🛒 微软商店</button>
+            <button id="detailWatchlistBtn" class="btn btn-ghost">☆ 重点监控</button>
+            <button id="detailIgnoreBtn" class="btn btn-ghost">🚫 忽略</button>
+            <button id="detailMark100Btn" class="btn btn-ghost" data-i18n="detail.mark100Btn">📌 标记曾神话</button>
+          </div>
         </div>
+
+        <!-- Hero Banner -->
+        <section class="detail-hero">
+          <img id="detailCover" class="detail-cover" src="" alt="" referrerpolicy="no-referrer" />
+          <div class="detail-hero-info">
+            <div class="detail-title-row">
+              <h1 id="detailTitlePrimary">--</h1>
+              <button id="copyDetailTitleBtn" class="copy-title-btn" data-i18n-title="detail.copyTitleTooltip" title="复制游戏名称以便查询攻略">📋 <span data-i18n="detail.copyTitle">复制</span></button>
+              <span id="detailStatusBadge" class="status-badge"></span>
+              <button id="detailRefreshBtn" class="copy-title-btn detail-refresh-inline-btn" data-i18n-title="detail.refreshBtn" title="刷新该游戏成就">
+                <svg class="inline-refresh-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <polyline points="21 3 21 9 15 9"/>
+                </svg>
+                <span data-i18n="detail.refreshShort">刷新</span>
+              </button>
+              <button id="detailPinBtn" class="pin-header-btn" data-i18n-title="detail.pinTooltip" title="固定顶部游戏信息栏（滚动成就列表时始终可见，全局生效）" aria-pressed="false">
+                <svg class="pin-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 17v5"/>
+                  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+                </svg>
+                <span id="detailPinLabel" data-i18n="detail.pinBtn">固定</span>
+              </button>
+            </div>
+            <p id="detailTitleSecondary" class="detail-subtitle"></p>
+            <div id="detailMetaTags" class="detail-tags"></div>
+
+            <div class="detail-progress-block">
+              <div class="detail-progress-nums">
+                <span><strong id="detailAchCount">0 / 0</strong> <span data-i18n="detail.achLabel">成就</span></span>
+                <span><strong id="detailGsCount">0 / 0</strong> G</span>
+                <span id="detailRemainingText" class="remaining-highlight"></span>
+                <span id="detailPctText" class="pct-strong">0%</span>
+              </div>
+              <div class="progress-track progress-track-lg">
+                <div id="detailProgressFill" class="progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-
-      <!-- Hero Banner -->
-      <section class="detail-hero">
-        <img id="detailCover" class="detail-cover" src="" alt="" referrerpolicy="no-referrer" />
-        <div class="detail-hero-info">
-          <div class="detail-title-row">
-            <h1 id="detailTitlePrimary">--</h1>
-            <button id="copyDetailTitleBtn" class="copy-title-btn" data-i18n-title="detail.copyTitleTooltip" title="复制游戏名称以便查询攻略">📋 <span data-i18n="detail.copyTitle">复制</span></button>
-            <span id="detailStatusBadge" class="status-badge"></span>
-          </div>
-          <p id="detailTitleSecondary" class="detail-subtitle"></p>
-          <div id="detailMetaTags" class="detail-tags"></div>
-
-          <div class="detail-progress-block">
-            <div class="detail-progress-nums">
-              <span><strong id="detailAchCount">0 / 0</strong> <span data-i18n="detail.achLabel">成就</span></span>
-              <span><strong id="detailGsCount">0 / 0</strong> G</span>
-              <span id="detailRemainingText" class="remaining-highlight"></span>
-              <span id="detailPctText" class="pct-strong">0%</span>
-            </div>
-            <div class="progress-track progress-track-lg">
-              <div id="detailProgressFill" class="progress-fill" style="width: 0%"></div>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <!-- Language Toggle & Achievement Filters -->
       <section class="ach-toolbar">
@@ -455,6 +470,10 @@
               <option value="rarityAsc" data-i18n="ach.sortRarityAsc">排序：最稀有优先</option>
               <option value="recentUnlock" data-i18n="ach.sortRecentUnlock">排序：最近解锁</option>
             </select>
+            <div class="view-switch" id="achLayoutSwitch">
+              <button id="achLayoutGridBtn" class="icon-toggle active" data-ach-layout="grid" data-i18n-title="ach.layoutGridTitle" title="多列网格视图（自适应 2~3 列）">⊞</button>
+              <button id="achLayoutListBtn" class="icon-toggle" data-ach-layout="list" data-i18n-title="ach.layoutListTitle" title="单列宽条视图">☰</button>
+            </div>
           </div>
         </div>
       </section>
@@ -480,7 +499,7 @@
         <div class="modal-header">
           <div style="display:flex;align-items:center;gap:10px;">
             <h3 data-i18n="settings.title">⚙️ 设置与缓存管理</h3>
-            <span id="settingsHeaderVersionBadge" class="version-pill">v1.11.2</span>
+            <span id="settingsHeaderVersionBadge" class="version-pill">v1.12.0</span>
           </div>
           <button id="closeSettingsBtn" class="icon-close">✕</button>
         </div>
@@ -496,7 +515,16 @@
           <div id="settingsTabGeneral" class="settings-tab-panel">
           <div class="setting-row">
             <div>
-              <strong data-i18n="settings.languageTitle">界面显示语言</strong>
+              <strong class="setting-title-with-icon">
+                <span class="setting-lang-logo" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="2" y1="12" x2="22" y2="12"/>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                  </svg>
+                </span>
+                <span data-i18n="settings.languageTitle">界面显示语言</span>
+              </strong>
               <p data-i18n="settings.languageDesc">切换软件界面语言；支持将自定义 .json 语言包放入语言目录以扩展新语种</p>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
