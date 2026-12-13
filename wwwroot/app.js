@@ -352,6 +352,8 @@
   function handleHostEvent(eventName, data) {
     if (eventName === 'syncProgress' && data?.message) {
       $('syncStatusText').textContent = data.message;
+      const loginDetail = $('loginProgressDetail');
+      if (loginDetail) loginDetail.textContent = data.message;
     } else if (eventName === 'gameUpdated' && data?.titleId) {
       const idx = state.games.findIndex((g) => g.titleId === data.titleId);
       if (idx >= 0) {
@@ -3196,7 +3198,10 @@
     const origText = btnEl.textContent;
     btnEl.disabled = true;
     btnEl.textContent = t('remoteInstall.installing');
-    const storageSelect = $('remoteInstallConsolesList')?.querySelector(`[data-console-storage="${CSS.escape(consoleId)}"]`);
+    const escapedConsoleId = (window.CSS && typeof CSS.escape === 'function')
+      ? CSS.escape(consoleId)
+      : String(consoleId).replace(/"/g, '\\"');
+    const storageSelect = $('remoteInstallConsolesList')?.querySelector(`[data-console-storage="${escapedConsoleId}"]`);
     const storageDeviceId = storageSelect ? storageSelect.value : '';
     try {
       const res = await invokeHost('remoteInstallToConsole', {
@@ -3657,6 +3662,13 @@
     $('statsRarestList').addEventListener('click', handleTimelineClick);
 
     // Login actions
+    function setLoginProgressVisible(visible, detailText = '') {
+      const box = $('loginProgressBox');
+      const detail = $('loginProgressDetail');
+      if (box) box.classList.toggle('hidden', !visible);
+      if (detail) detail.textContent = detailText || '';
+    }
+
     async function startInteractiveLogin(forceSelectAccount) {
       const btn = $('loginPrimaryBtn');
       const swBtn = $('loginSwitchAccountBtn');
@@ -3665,6 +3677,7 @@
       btn.disabled = true;
       swBtn.disabled = true;
       btn.textContent = t('login.verifying');
+      setLoginProgressVisible(true, t('login.cachingWaiting'));
       try {
         const data = await invokeHost('login', { forceSelectAccount });
         applyBootstrapData(data);
@@ -3673,6 +3686,7 @@
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
       } finally {
+        setLoginProgressVisible(false);
         btn.disabled = false;
         swBtn.disabled = false;
         btn.innerHTML = `<span data-i18n="login.primaryBtn">${esc(t('login.primaryBtn'))}</span>`;
@@ -3695,6 +3709,7 @@
       }
       const btn = $('manualTokenBtn');
       btn.disabled = true;
+      setLoginProgressVisible(true, t('login.cachingWaiting'));
       try {
         const data = await invokeHost('loginManualToken', { token });
         applyBootstrapData(data);
@@ -3703,6 +3718,7 @@
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
       } finally {
+        setLoginProgressVisible(false);
         btn.disabled = false;
       }
     });

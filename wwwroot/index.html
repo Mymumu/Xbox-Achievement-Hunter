@@ -124,6 +124,15 @@
           <button id="loginOpenLocalBtn" class="btn btn-sm btn-secondary" data-i18n="login.openLocalBtn">💿 先看本地游戏库</button>
         </div>
 
+        <div id="loginProgressBox" class="login-progress-box hidden" role="status" aria-live="polite">
+          <div class="login-progress-head">
+            <span class="login-progress-spinner" aria-hidden="true"></span>
+            <strong data-i18n="login.cachingTitle">首次登录正在同步与缓存游戏库...</strong>
+          </div>
+          <p class="login-progress-hint" data-i18n="login.cachingHint">游戏库存较多时，首次拉取游戏列表、游玩时长与缓存可能需要 10~30 秒，请耐心等待（后续打开即可秒开）</p>
+          <div id="loginProgressDetail" class="login-progress-detail"></div>
+        </div>
+
         <div id="loginErrorBox" class="error-box hidden"></div>
 
         <details class="manual-token-box">
