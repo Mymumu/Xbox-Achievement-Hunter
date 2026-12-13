@@ -2854,15 +2854,24 @@ html, body {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 12px;
 }
-.stats-panel-controls {
+.stats-panel-controls,
+.stats-panel-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .stats-collapse-btn {
   flex-shrink: 0;
+  white-space: nowrap;
+}
+.stats-panel.is-collapsed .stats-panel-header {
+  margin-bottom: 0;
+}
+.stats-panel.is-collapsed .stats-panel-body {
+  display: none !important;
 }
 
 .monthly-chart {
@@ -2906,6 +2915,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .timeline-list {
