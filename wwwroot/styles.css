@@ -2676,6 +2676,31 @@ html, body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
+}
+
+.stats-panel-header {
+  margin-bottom: 12px;
+}
+
+.stats-panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stats-collapse-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.stats-panel.is-collapsed .stats-panel-header {
+  margin-bottom: 0;
+}
+
+.stats-panel.is-collapsed .stats-panel-body {
+  display: none !important;
 }
 
 .timeline-list {

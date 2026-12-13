@@ -77,6 +77,10 @@
     // Stats overview cache
     statsOverview: null,
     statsShowcaseTab: 'rarest', // rarest | playtime
+    statsCollapsed: (() => {
+      try { return JSON.parse(localStorage.getItem('xah_stats_collapsed') || '{}') || {}; }
+      catch { return {}; }
+    })(),
     selectedRecapYear: null,
     expandedRecapWallYears: new Set(),
 
@@ -552,6 +556,7 @@
     updateNavTabsUi();
     hideAllViews();
     $('statsView').classList.remove('hidden');
+    applyStatsCollapsedUi();
     $('profilePill').classList.remove('hidden');
     $('syncBtn').classList.remove('hidden');
     $('settingsBtn').classList.remove('hidden');
@@ -772,7 +777,7 @@
             '游戏详情卡片右上角新增「📌 固定（Pin）」按钮：开启后滚动浏览成就列表时顶部导航与游戏头卡始终固定，全局跨游戏持久化记忆。',
             '成就列表升级为自适应多列网格（标准窗口 2 列、宽屏 3 列、窄屏/竖屏自动 1 列，卡片底栏严格对齐），支持一键切换多列/单列；未 100% 神话的游戏点开后默认直达「🔒 未完成」标签，已神话游戏默认停留在「全部成就」。',
             '升级免费自动翻译引擎：新增微软 Edge 官方批量翻译作为默认首选（原生 JSON 批量极速翻译，国内免代理直连）→ 失败自动回退 Google GTX（6s 超时 + 熔断）→ MyMemory 兜底，自动补全旧缓存漏翻描述；精简语言栏为 English | 简体中文 | 中英双语 + 极简 14px 旋转细圆环 Loading。',
-            '设置页「界面显示语言」前新增通用 🌐 地球语言图标，方便任意语种用户一眼定位。'
+            '设置页「界面显示语言」前新增通用 🌐 地球语言图标；统计面板各模块（近 12 个月趋势、神话成就时间线、最稀有/时长展柜、历年年度总结）均新增「收起 / 展开」折叠按钮并自动记住状态。'
           ]
         },
         {
@@ -948,7 +953,7 @@
             'Added a global sticky "Pin" button at the top-right of the game hero card (remembered across all games).',
             'Upgraded achievements to a responsive 2–3 column card grid (auto-collapses to 1 column on narrow screens) with a grid/list toggle; incomplete games now open directly on the "🔒 Locked" filter while 100% Mythic games open on "All".',
             'Upgraded free auto-translator: Microsoft Edge batch JSON translator as fast primary -> Google GTX (6s timeout + circuit breaker) -> MyMemory fallback, with auto-backfill of partial cached descriptions and a minimal 14px inline loading ring next to compact English | 简体中文 | Bilingual tabs.',
-            'Added a universal globe badge next to Display Language in Settings.'
+            'Added a universal globe badge next to Display Language in Settings, plus persistent Collapse/Expand toggles on every Stats Dashboard panel.'
           ]
         },
         {
@@ -1916,8 +1921,23 @@
     }
   }
 
+  function applyStatsCollapsedUi() {
+    document.querySelectorAll('[data-stats-panel]').forEach((panel) => {
+      const key = panel.getAttribute('data-stats-panel');
+      if (!key) return;
+      const collapsed = !!state.statsCollapsed[key];
+      panel.classList.toggle('is-collapsed', collapsed);
+      const btn = panel.querySelector(`[data-collapse-stats="${key}"]`);
+      if (btn) {
+        btn.textContent = collapsed ? t('recent.expand') : t('recent.collapse');
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      }
+    });
+  }
+
   function renderStatsDashboard(stats) {
     if (!stats) return;
+    applyStatsCollapsedUi();
     const zh = isZhUi();
     const totalHours = Math.round((stats.totalMinutesPlayed || 0) / 60);
 
@@ -3286,6 +3306,7 @@
       renderLibraryAll();
       renderLocalLibraryAll();
       if (state.statsOverview) renderStatsDashboard(state.statsOverview);
+      applyStatsCollapsedUi();
       if (state.activeGame) {
         updateLangButtonsUi();
         renderDetailHero();
@@ -3337,6 +3358,15 @@
     });
 
     // Stats View actions
+    $('statsView').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-collapse-stats]');
+      if (!btn) return;
+      const key = btn.getAttribute('data-collapse-stats');
+      if (!key) return;
+      state.statsCollapsed[key] = !state.statsCollapsed[key];
+      try { localStorage.setItem('xah_stats_collapsed', JSON.stringify(state.statsCollapsed)); } catch {}
+      applyStatsCollapsedUi();
+    });
     $('refreshStatsBtn').addEventListener('click', () => loadAndRenderStats());
     $('hydrateMissingStatsBtn')?.addEventListener('click', async () => {
       const btn = $('hydrateMissingStatsBtn');
@@ -3356,6 +3386,7 @@
       } finally {
         btn.disabled = false;
         if (state.statsOverview) renderStatsDashboard(state.statsOverview);
+      applyStatsCollapsedUi();
       }
     });
     $('statsShowcaseToggle')?.addEventListener('click', (e) => {
