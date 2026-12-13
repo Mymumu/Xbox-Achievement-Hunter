@@ -124,6 +124,15 @@
           <button id="loginOpenLocalBtn" class="btn btn-sm btn-secondary" data-i18n="login.openLocalBtn">💿 先看本地游戏库</button>
         </div>
 
+        <div id="loginProgressBox" class="login-progress-box hidden" role="status" aria-live="polite">
+          <div class="login-progress-head">
+            <span class="login-progress-spinner" aria-hidden="true"></span>
+            <strong data-i18n="login.cachingTitle">首次登录正在同步与缓存游戏库...</strong>
+          </div>
+          <p class="login-progress-hint" data-i18n="login.cachingHint">游戏库存较多时，首次拉取游戏列表、游玩时长与缓存可能需要 10~30 秒，请耐心等待（后续打开即可秒开）</p>
+          <div id="loginProgressDetail" class="login-progress-detail"></div>
+        </div>
+
         <div id="loginErrorBox" class="error-box hidden"></div>
 
         <details class="manual-token-box">
@@ -323,58 +332,64 @@
 
       <section id="statsKpiGrid" class="stats-kpi-grid"></section>
 
-      <section class="stats-panel">
-        <div class="section-header" style="margin-bottom:10px;">
+      <section class="stats-panel" data-stats-panel="monthly">
+        <div class="section-header stats-panel-header">
           <div class="section-title-group">
             <h2 data-i18n="stats.monthlyTitle">📅 近 12 个月成就解锁趋势</h2>
             <span class="section-hint" data-i18n="stats.monthlyHint">统计来自已缓存成就明细的游戏</span>
           </div>
+          <div class="stats-panel-header-actions">
+            <button class="btn btn-sm btn-ghost stats-collapse-btn" data-collapse-stats="monthly" aria-expanded="true">收起</button>
+          </div>
         </div>
-        <div id="statsMonthlyChart" class="monthly-chart"></div>
+        <div id="statsMonthlyChart" class="monthly-chart stats-panel-body"></div>
       </section>
 
       <section class="stats-two-col">
-        <div class="stats-panel">
-          <div class="section-header stats-panel-header" style="margin-bottom:12px;">
+        <div class="stats-panel" data-stats-panel="timeline">
+          <div class="section-header stats-panel-header">
             <div class="section-title-group">
-              <h2 id="statsMythicHeading" data-i18n="stats.mythicTitle">✦ 神话全成就时间线</h2>
+              <h2 id="statsMythicHeading" data-i18n="stats.mythicTitle">✦ 神话成就时间线</h2>
               <span id="statsMythicCountHint" class="section-hint"></span>
             </div>
-            <button id="toggleMythicTimelineBtn" class="btn btn-sm btn-ghost stats-collapse-btn">收起</button>
+            <div class="stats-panel-header-actions">
+              <button class="btn btn-sm btn-ghost stats-collapse-btn" data-collapse-stats="timeline" aria-expanded="true">收起</button>
+            </div>
           </div>
-          <div id="statsTimelineList" class="timeline-list"></div>
+          <div id="statsTimelineList" class="timeline-list stats-panel-body"></div>
         </div>
 
-        <div class="stats-panel">
-          <div class="section-header stats-panel-header" style="margin-bottom:12px;">
+        <div class="stats-panel" data-stats-panel="rarest">
+          <div class="section-header stats-panel-header">
             <div class="section-title-group">
               <h2 id="statsShowcaseHeading" data-i18n="stats.rarestTitle">💎 最稀有已解锁成就展柜</h2>
             </div>
-            <div class="stats-panel-controls">
+            <div class="stats-panel-controls stats-panel-header-actions">
               <div class="segmented-control" id="statsShowcaseToggle">
                 <button class="seg-btn active" data-showcase="rarest" data-i18n="stats.tabRarest">💎 最稀有</button>
                 <button class="seg-btn" data-showcase="playtime" data-i18n="stats.tabTopPlayed">⏱️ 历史时长</button>
               </div>
-              <button id="toggleRarestShowcaseBtn" class="btn btn-sm btn-ghost stats-collapse-btn">收起</button>
+              <button class="btn btn-sm btn-ghost stats-collapse-btn" data-collapse-stats="rarest" aria-expanded="true">收起</button>
             </div>
           </div>
-          <div id="statsRarestList" class="timeline-list"></div>
+          <div id="statsRarestList" class="timeline-list stats-panel-body"></div>
         </div>
       </section>
 
       <!-- Layer 3: Yearly Recap (My Year on Xbox) -->
-      <section class="stats-panel yearly-recap-section">
-        <div class="yearly-header-bar">
+      <section class="stats-panel yearly-recap-section" data-stats-panel="yearly">
+        <div class="yearly-header-bar stats-panel-header">
           <div class="section-title-group">
             <h2 data-i18n="stats.yearlyTitle">🗓️ 历年年度总结 · My Year on Xbox</h2>
-            <span class="section-hint" data-i18n="stats.yearlyHint">按年份回顾每一年的成就点数、神话全成就、最肝月份、最长连击与时长榜</span>
+            <span class="section-hint" data-i18n="stats.yearlyHint">按年份回顾每一年的成就点数、神话成就、最肝月份、最长连击与时长榜</span>
           </div>
           <div class="yearly-header-controls">
             <div id="yearlyPills" class="yearly-pills"></div>
             <button id="exportYearPngBtn" class="btn btn-accent-soft btn-sm" data-i18n="stats.exportYearPng">📸 导出年度战绩图</button>
+            <button class="btn btn-sm btn-ghost stats-collapse-btn" data-collapse-stats="yearly" aria-expanded="true">收起</button>
           </div>
         </div>
-        <div id="yearlyRecapBody"></div>
+        <div id="yearlyRecapBody" class="stats-panel-body"></div>
       </section>
     </main>
 

@@ -577,6 +577,60 @@ html, body {
   color: var(--text-secondary);
 }
 
+.login-progress-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--xbox-mint-soft);
+  border: 1px solid var(--xbox-mint-border);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--xbox-mint);
+}
+
+:root[data-theme="light"] .login-progress-head {
+  color: #0e7a2b;
+}
+
+.login-progress-spinner {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--xbox-mint-border);
+  border-top-color: var(--xbox-mint);
+  animation: xahSpin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+:root[data-theme="light"] .login-progress-spinner {
+  border-color: rgba(16, 124, 16, 0.22);
+  border-top-color: #107c10;
+}
+
+.login-progress-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.login-progress-detail {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  opacity: 0.9;
+}
+
 .error-box {
   margin-top: 14px;
   padding: 10px 14px;
@@ -2800,15 +2854,24 @@ html, body {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 12px;
 }
-.stats-panel-controls {
+.stats-panel-controls,
+.stats-panel-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .stats-collapse-btn {
   flex-shrink: 0;
+  white-space: nowrap;
+}
+.stats-panel.is-collapsed .stats-panel-header {
+  margin-bottom: 0;
+}
+.stats-panel.is-collapsed .stats-panel-body {
+  display: none !important;
 }
 
 .monthly-chart {
@@ -2852,6 +2915,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .timeline-list {

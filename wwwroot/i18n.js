@@ -1,6 +1,14 @@
 (() => {
   'use strict';
 
+  // Polyfill String.prototype.replaceAll for older Android System WebView (Chromium < 85)
+  if (!String.prototype.replaceAll) {
+    String.prototype.replaceAll = function (search, replacement) {
+      if (search instanceof RegExp) return this.replace(search, replacement);
+      return this.split(String(search)).join(String(replacement));
+    };
+  }
+
   /**
    * Lightweight, extensible i18n manager for Xbox Achievement Hunter.
    * - Built-in locales live in wwwroot/locales/*.json
@@ -81,7 +89,7 @@
       if (typeof val !== 'string') return key;
       if (params) {
         for (const [k, v] of Object.entries(params)) {
-          val = val.replaceAll(`{${k}}`, v == null ? '' : String(v));
+          val = val.split(`{${k}}`).join(v == null ? '' : String(v));
         }
       }
       return val;

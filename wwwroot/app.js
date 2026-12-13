@@ -78,8 +78,10 @@
     // Stats overview cache
     statsOverview: null,
     statsShowcaseTab: 'rarest', // rarest | playtime
-    mythicTimelineCollapsed: false,
-    rarestShowcaseCollapsed: false,
+    statsCollapsed: (() => {
+      try { return JSON.parse(localStorage.getItem('xah_stats_collapsed') || '{}') || {}; }
+      catch { return {}; }
+    })(),
     selectedRecapYear: null,
     expandedRecapWallYears: new Set(),
 
@@ -352,6 +354,8 @@
   function handleHostEvent(eventName, data) {
     if (eventName === 'syncProgress' && data?.message) {
       $('syncStatusText').textContent = data.message;
+      const loginDetail = $('loginProgressDetail');
+      if (loginDetail) loginDetail.textContent = data.message;
     } else if (eventName === 'gameUpdated' && data?.titleId) {
       const idx = state.games.findIndex((g) => g.titleId === data.titleId);
       if (idx >= 0) {
@@ -424,16 +428,18 @@
     }
   }
 
-  function syncStatsCollapseButtons() {
-    const tlList = $('statsTimelineList');
-    const tlBtn = $('toggleMythicTimelineBtn');
-    if (tlList) tlList.classList.toggle('hidden', !!state.mythicTimelineCollapsed);
-    if (tlBtn) tlBtn.textContent = state.mythicTimelineCollapsed ? t('recent.expand') : t('recent.collapse');
-
-    const rlList = $('statsRarestList');
-    const rlBtn = $('toggleRarestShowcaseBtn');
-    if (rlList) rlList.classList.toggle('hidden', !!state.rarestShowcaseCollapsed);
-    if (rlBtn) rlBtn.textContent = state.rarestShowcaseCollapsed ? t('recent.expand') : t('recent.collapse');
+  function applyStatsCollapsedUi() {
+    document.querySelectorAll('[data-stats-panel]').forEach((panel) => {
+      const key = panel.getAttribute('data-stats-panel');
+      if (!key) return;
+      const collapsed = !!state.statsCollapsed[key];
+      panel.classList.toggle('is-collapsed', collapsed);
+      const btn = panel.querySelector(`[data-collapse-stats="${key}"]`);
+      if (btn) {
+        btn.textContent = collapsed ? t('recent.expand') : t('recent.collapse');
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      }
+    });
   }
 
   function canSwipeBackNow() {
@@ -766,6 +772,7 @@
     updateNavTabsUi();
     hideAllViews();
     $('statsView').classList.remove('hidden');
+    applyStatsCollapsedUi();
     $('profilePill').classList.remove('hidden');
     $('syncBtn').classList.remove('hidden');
     $('settingsBtn').classList.remove('hidden');
@@ -1005,7 +1012,7 @@
             '重写内置免费自动翻译引擎（POST 请求 + 去重 + 动态字符分块 + [0] 索引锚点 + 120ms 防 429 限流 + 多节点/MyMemory 兜底 + 漏翻逐条补漏），并自动检测补全旧缓存中残缺未译的中文条目。',
             '游戏详情页新增全局「固定」按钮：手机竖屏固定后下滑自动切为紧凑单行顶栏（仅约 46px，含快捷刷新与一键取消固定），横屏/iPad 宽屏完整吸顶，所有游戏全局同步生效；移除无用的「标记曾神话」按钮。',
             '远程「📲 下载到主机」新增主机目标存储盘选择（支持多硬盘/扩展卡展示剩余空间、默认盘与 XSX|S 优化标识）。',
-            '成就列表升级智能响应式排版：手机竖屏默认清爽单列，横屏/iPad/多屏等宽屏自动切换 2~3 列多列网格并支持自由切换；设置页「界面显示语言」新增通用地球图标。'
+            '成就列表升级智能响应式排版：手机竖屏默认清爽单列，横屏/iPad/多屏等宽屏自动切换 2~3 列多列网格并支持自由切换；设置页「界面显示语言」新增通用地球图标；统计面板 4 大模块（近 12 个月趋势、神话成就时间线、最稀有/时长展柜、历年年度总结）均支持独立「收起 / 展开」折叠并本地记忆状态。'
           ]
         },
         {
@@ -1171,7 +1178,7 @@
             'Rebuilt the built-in free translation engine (POST requests, deduplication, dynamic chunking, [0] index anchors, 120ms anti-429 pacing, multi-endpoint + MyMemory gap-fill retries) with automatic backfill for partially translated cached entries.',
             'Added global Pin toggle in Game Details: shows a sleek single-row compact sticky bar (~46px with quick refresh & unpin) on narrow mobile screens when scrolled, or full sticky header on wide/iPad screens; removed unused Mark Previously Mythic button.',
             'Added target console storage drive picker (free/total space, default & XSX|S badges) to Remote Install to Console.',
-            'Achievements list stays single-column on portrait phones and automatically switches to a 2–3 column responsive grid with grid/list toggle on landscape/iPad/wide screens; added universal globe icon in Language settings.'
+            'Achievements list stays single-column on portrait phones and automatically switches to a 2–3 column responsive grid with grid/list toggle on landscape/iPad/wide screens; added universal globe icon in Language settings and persistent Collapse/Expand toggles on all 4 Stats Dashboard panels.'
           ]
         },
         {
@@ -2203,7 +2210,7 @@
     if (countHint) {
       countHint.textContent = zh ? `共 ${completed.length} 款` : `${completed.length} total`;
     }
-    syncStatsCollapseButtons();
+    applyStatsCollapsedUi();
     if (completed.length === 0) {
       $('statsTimelineList').innerHTML = `<div class="empty-state" style="padding:26px 12px;"><p>${zh ? '暂无已完成 100% 全成就的游戏。' : 'No 100% Mythic completions yet.'}</p></div>`;
     } else {
@@ -3185,7 +3192,10 @@
     const origText = btnEl.textContent;
     btnEl.disabled = true;
     btnEl.textContent = t('remoteInstall.installing');
-    const storageSelect = $('remoteInstallConsolesList')?.querySelector(`[data-console-storage="${CSS.escape(consoleId)}"]`);
+    const escapedConsoleId = (window.CSS && typeof CSS.escape === 'function')
+      ? CSS.escape(consoleId)
+      : String(consoleId).replace(/"/g, '\\"');
+    const storageSelect = $('remoteInstallConsolesList')?.querySelector(`[data-console-storage="${escapedConsoleId}"]`);
     const storageDeviceId = storageSelect ? storageSelect.value : '';
     try {
       const res = await invokeHost('remoteInstallToConsole', {
@@ -3519,8 +3529,8 @@
       renderHelpAndAbout();
       renderLibraryAll();
       renderLocalLibraryAll();
-      syncStatsCollapseButtons();
       if (state.statsOverview) renderStatsDashboard(state.statsOverview);
+      applyStatsCollapsedUi();
       if (state.activeGame) {
         updateLangButtonsUi();
         renderDetailHero();
@@ -3572,6 +3582,15 @@
     });
 
     // Stats View actions
+    $('statsView').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-collapse-stats]');
+      if (!btn) return;
+      const key = btn.getAttribute('data-collapse-stats');
+      if (!key) return;
+      state.statsCollapsed[key] = !state.statsCollapsed[key];
+      try { localStorage.setItem('xah_stats_collapsed', JSON.stringify(state.statsCollapsed)); } catch {}
+      applyStatsCollapsedUi();
+    });
     $('refreshStatsBtn').addEventListener('click', () => loadAndRenderStats());
     $('hydrateMissingStatsBtn')?.addEventListener('click', async () => {
       const btn = $('hydrateMissingStatsBtn');
@@ -3598,14 +3617,6 @@
       if (!btn) return;
       state.statsShowcaseTab = btn.getAttribute('data-showcase') || 'rarest';
       if (state.statsOverview) renderStatsShowcase(state.statsOverview);
-    });
-    $('toggleMythicTimelineBtn')?.addEventListener('click', () => {
-      state.mythicTimelineCollapsed = !state.mythicTimelineCollapsed;
-      syncStatsCollapseButtons();
-    });
-    $('toggleRarestShowcaseBtn')?.addEventListener('click', () => {
-      state.rarestShowcaseCollapsed = !state.rarestShowcaseCollapsed;
-      syncStatsCollapseButtons();
     });
     $('yearlyPills')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-recap-year]');
@@ -3646,6 +3657,13 @@
     $('statsRarestList').addEventListener('click', handleTimelineClick);
 
     // Login actions
+    function setLoginProgressVisible(visible, detailText = '') {
+      const box = $('loginProgressBox');
+      const detail = $('loginProgressDetail');
+      if (box) box.classList.toggle('hidden', !visible);
+      if (detail) detail.textContent = detailText || '';
+    }
+
     async function startInteractiveLogin(forceSelectAccount) {
       const btn = $('loginPrimaryBtn');
       const swBtn = $('loginSwitchAccountBtn');
@@ -3654,6 +3672,7 @@
       btn.disabled = true;
       swBtn.disabled = true;
       btn.textContent = t('login.verifying');
+      setLoginProgressVisible(true, t('login.cachingWaiting'));
       try {
         const data = await invokeHost('login', { forceSelectAccount });
         applyBootstrapData(data);
@@ -3662,6 +3681,7 @@
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
       } finally {
+        setLoginProgressVisible(false);
         btn.disabled = false;
         swBtn.disabled = false;
         btn.innerHTML = `<span data-i18n="login.primaryBtn">${esc(t('login.primaryBtn'))}</span>`;
@@ -3684,6 +3704,7 @@
       }
       const btn = $('manualTokenBtn');
       btn.disabled = true;
+      setLoginProgressVisible(true, t('login.cachingWaiting'));
       try {
         const data = await invokeHost('loginManualToken', { token });
         applyBootstrapData(data);
@@ -3692,6 +3713,7 @@
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
       } finally {
+        setLoginProgressVisible(false);
         btn.disabled = false;
       }
     });
