@@ -42,18 +42,34 @@ jobs:
             -f net10.0-android \
             -p:AcceptAndroidSDKLicenses=True
 
-      - name: Generate signing keystore for installable APK
+      - name: Prepare persistent signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          keytool -genkeypair -v \
-            -keystore /tmp/xah-release.keystore \
-            -storetype PKCS12 \
-            -alias xah \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass xah2026pass \
-            -keypass xah2026pass \
-            -dname "CN=XboxAchievementHunter, OU=Mobile, O=Mymumu, L=CN, S=CN, C=CN"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "Using persistent repository signing keystore from GitHub Secrets"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > /tmp/xah-release.keystore
+            ALIAS_VAL="${KEY_ALIAS:-xah}"
+            keytool -list -keystore /tmp/xah-release.keystore -storetype PKCS12 -storepass "$KEYSTORE_PASS" -alias "$ALIAS_VAL" > /dev/null
+            echo "SIGN_PASS=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            echo "SIGN_ALIAS=$ALIAS_VAL" >> "$GITHUB_ENV"
+          else
+            echo "Secrets not configured; generating temporary signing keystore"
+            keytool -genkeypair -v \
+              -keystore /tmp/xah-release.keystore \
+              -storetype PKCS12 \
+              -alias xah \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass xah2026pass \
+              -keypass xah2026pass \
+              -dname "CN=XboxAchievementHunter, OU=Mobile, O=Mymumu, L=CN, S=CN, C=CN"
+            echo "SIGN_PASS=xah2026pass" >> "$GITHUB_ENV"
+            echo "SIGN_ALIAS=xah" >> "$GITHUB_ENV"
+          fi
 
       - name: Build signed Android arm64 APK
         run: |
@@ -64,9 +80,9 @@ jobs:
             -p:AndroidPackageFormat=apk \
             -p:AndroidKeyStore=true \
             -p:AndroidSigningKeyStore=/tmp/xah-release.keystore \
-            -p:AndroidSigningKeyAlias=xah \
-            -p:AndroidSigningKeyPass=xah2026pass \
-            -p:AndroidSigningStorePass=xah2026pass \
+            -p:AndroidSigningKeyAlias="$SIGN_ALIAS" \
+            -p:AndroidSigningKeyPass="$SIGN_PASS" \
+            -p:AndroidSigningStorePass="$SIGN_PASS" \
             -o out/android-apk
 
       - name: Prepare final APK artifact
